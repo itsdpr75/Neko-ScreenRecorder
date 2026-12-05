@@ -1,0 +1,238 @@
+// Tokens de diseño e iconos compartidos por toda la interfaz.
+//
+// Los iconos son vectores (Path con viewbox 24), no glifos de fuente: se ven igual en
+// cualquier Windows y no dependen de que la fuente del sistema traiga el símbolo.
+// `Tokens.accent` es el único sitio donde se decide el color de acento; el resto de
+// componentes lo leen de aquí (y Rust lo cambia al cargar la configuración).
+
+export global Tokens {
+    in-out property <color> accent: #ff7a45;
+    in property <color> bg: #12141a;
+    in property <color> panel: #171a21;
+    in property <color> panel-border: #262b36;
+    in property <color> field: #1d212a;
+    in property <color> text: #eef1f6;
+    in property <color> text-dim: #8a91a2;
+    in property <color> text-mute: #5c6373;
+    in property <color> danger: #ff5454;
+    in property <color> warn: #ffb020;
+}
+
+// Iconos outline (trazo 2.2, viewbox 24).
+export component Icon inherits Path {
+    in property <string> kind: "record";
+    in property <color> tint: Tokens.text;
+    in property <bool> outline: false;
+
+    width: 16px;
+    height: 16px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke-width: 2.2px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    stroke: root.outline ? root.tint : transparent;
+    fill: root.outline ? transparent : root.tint;
+    commands: root.kind == "settings"
+        ? "M3.5 7h17 M3.5 12h17 M3.5 17h17 M9 4.8v4.4 M15.5 9.8v4.4 M6.5 14.8v4.4"
+        : root.kind == "close"
+        ? "M6.5 6.5l11 11 M17.5 6.5l-11 11"
+        : root.kind == "pause"
+        ? "M8 5h2.6v14H8z M13.4 5H16v14h-2.6z"
+        : root.kind == "play"
+        ? "M8 4.8l11.2 7.2L8 19.2z"
+        : root.kind == "play-circle"
+        ? "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17 M10 8.6l5.6 3.4L10 15.4z"
+        : root.kind == "stop"
+        ? "M6.4 6.4h11.2v11.2H6.4z"
+        : root.kind == "folder"
+        ? "M3.5 7.5a2 2 0 0 1 2-2h3.2l2 2.4h7.8a2 2 0 0 1 2 2v8.6a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"
+        : root.kind == "convert"
+        ? "M4 8.5h13l-3.2-3.4 M20 15.5H7l3.2 3.4"
+        : root.kind == "refresh"
+        ? "M20 12a8 8 0 1 1-2.6-5.9 M20 4.2V10h-5.6"
+        : root.kind == "library"
+        ? "M3.5 5.5h17v13h-17z M8 5.5v13 M16 5.5v13 M3.5 9.5h4.5 M3.5 14.5h4.5"
+        : root.kind == "region"
+        ? "M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4"
+        : root.kind == "window"
+        ? "M3.5 5.5h17v13h-17z M3.5 9h17"
+        : root.kind == "chevron-down"
+        ? "M6 9.5l6 6l6-6"
+        : root.kind == "chevron-up"
+        ? "M6 14.5l6-6l6 6"
+        : root.kind == "check"
+        ? "M5 12.5l4.5 4.5L19 6.5"
+        : "M12 5.2a6.8 6.8 0 1 0 0 13.6a6.8 6.8 0 1 0 0-13.6";
+}
+
+// Botón plano con acento, icono opcional y estado deshabilitado.
+export component NekoButton inherits Rectangle {
+    in property <string> label: "";
+    in property <string> icon: "none";
+    in property <bool> icon-outline: false;
+    in property <color> accent: Tokens.accent;
+    in property <color> icon-tint: Tokens.text;
+    in property <bool> primary: false;
+    in property <bool> btn-enabled: true;
+    in property <length> btn-height: 44px;
+    in property <length> btn-font-size: 14px;
+    callback clicked();
+
+    height: root.btn-height;
+    border-radius: 9px;
+    border-width: 1px;
+    background: !root.btn-enabled
+        ? #1a1d24
+        : root.primary
+        ? (touch.has-hover ? root.accent.brighter(0.12) : root.accent)
+        : (touch.has-hover ? #2f3542 : #262a33);
+    border-color: !root.btn-enabled ? #22262e : (root.primary ? root.accent : #333844);
+
+    // Centrado vertical: los layouts de Slint alinean en su eje principal, así que la
+    // fila se centra con dos espaciadores flexibles arriba y abajo.
+    VerticalLayout {
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            Rectangle {
+                visible: root.icon != "none";
+                width: 18px;
+                height: 18px;
+                Icon {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    kind: root.icon;
+                    outline: root.icon-outline;
+                    tint: root.btn-enabled ? root.icon-tint : #565c69;
+                }
+            }
+            Text {
+                text: root.label;
+                color: root.btn-enabled ? (root.primary ? #12141a : Tokens.text) : #565c69;
+                font-size: root.btn-font-size;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if (root.btn-enabled) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+// Botón cuadrado solo-icono (ajustes, cerrar, refrescar...).
+export component IconButton inherits Rectangle {
+    in property <string> icon: "close";
+    in property <color> tint: Tokens.text-dim;
+    in property <color> hover-tint: Tokens.text;
+    in property <length> btn-size: 30px;
+    in property <bool> btn-enabled: true;
+    callback clicked();
+
+    width: root.btn-size;
+    height: root.btn-size;
+    border-radius: 7px;
+    background: t.has-hover && root.btn-enabled ? #262a33 : transparent;
+
+    VerticalLayout {
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.btn-size * 0.6;
+                height: root.btn-size * 0.6;
+                Icon {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    kind: root.icon;
+                    outline: true;
+                    tint: root.btn-enabled
+                        ? (t.has-hover ? root.hover-tint : root.tint)
+                        : #3d4452;
+                }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+
+    t := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { if (root.btn-enabled) { root.clicked(); } }
+    }
+}
+
+// Bloque de estadística (valor grande + rótulo pequeño).
+export component StatBlock inherits VerticalLayout {
+    in property <string> value: "";
+    in property <string> caption: "";
+
+    spacing: 1px;
+    Text {
+        text: root.value;
+        color: #f3f5f9;
+        font-size: 18px;
+        font-weight: 700;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: root.caption;
+        color: #757c8c;
+        font-size: 9px;
+        font-weight: 700;
+        horizontal-alignment: center;
+    }
+}
+
+export component SettingLabel inherits Text {
+    color: #99a1b2;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+// Cabecera de un panel lateral (título + acciones + cerrar).
+export component PanelHeader inherits HorizontalLayout {
+    in property <string> heading: "PANEL";
+    in property <string> subtitle: "";
+    in property <bool> show-refresh: false;
+    callback refresh();
+    callback close();
+
+    spacing: 6px;
+    height: 28px;
+    Text {
+        text: root.heading;
+        color: Tokens.text;
+        font-size: 12px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.subtitle;
+        color: Tokens.text-mute;
+        font-size: 10px;
+        vertical-alignment: center;
+    }
+    Rectangle { horizontal-stretch: 1; }
+    IconButton {
+        icon: "refresh";
+        visible: root.show-refresh;
+        clicked => { root.refresh(); }
+    }
+    IconButton {
+        icon: "close";
+        clicked => { root.close(); }
+    }
+}

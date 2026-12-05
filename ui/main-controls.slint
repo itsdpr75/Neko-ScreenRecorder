@@ -1,0 +1,152 @@
+// Columna principal: estado, controles y estadísticas de la grabación.
+
+import { Icon, NekoButton, StatBlock, Tokens } from "common.slint";
+
+export component MainControls inherits VerticalLayout {
+    in property <string> state: "idle";        // idle | recording | paused | stopping
+    in property <string> elapsed: "00:00:00";
+    in property <string> fps-live: "0.0 fps";
+    in property <string> size-live: "0.0 MB";
+    in property <string> status: "Listo para grabar";
+    in property <string> stats: "";
+    in property <string> hotkey-hint: "F9 Grabar/Detener · F10 Pausa";
+    in property <string> source-label: "PANTALLA COMPLETA";
+    in property <bool> blink: false;
+
+    callback toggle-record();
+    callback toggle-pause();
+    callback open-settings();
+    callback open-library();
+
+    spacing: 9px;
+    horizontal-stretch: 1;
+
+    // Vista previa: desactivada a propósito (0 % de carga extra).
+    Rectangle {
+        height: 92px;
+        background: #0a0c10;
+        border-radius: 9px;
+        border-width: 1px;
+        border-color: #232833;
+
+        VerticalLayout {
+            Rectangle { vertical-stretch: 1; }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                Rectangle {
+                    width: 15px;
+                    height: 15px;
+                    opacity: root.state == "recording" && !root.blink ? 0.35 : 1.0;
+                    Icon {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        kind: root.state == "paused" ? "pause" : "record";
+                        tint: root.state == "paused"
+                            ? Tokens.warn
+                            : (root.state == "idle" || root.state == "stopping" ? #3d4452 : Tokens.danger);
+                    }
+                }
+                Text {
+                    text: root.state == "recording"
+                        ? "GRABANDO " + root.source-label
+                        : root.state == "paused"
+                        ? "GRABACIÓN EN PAUSA"
+                        : root.state == "stopping"
+                        ? "CERRANDO ARCHIVO"
+                        : "VISTA PREVIA DESACTIVADA\n(captura con carga mínima)";
+                    color: root.state == "idle" || root.state == "stopping"
+                        ? #4e5566
+                        : (root.state == "paused" ? Tokens.warn : #ff6b6b);
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+
+    // Estadísticas en vivo.
+    HorizontalLayout {
+        spacing: 4px;
+        StatBlock { value: root.elapsed; caption: "TIEMPO"; horizontal-stretch: 1; }
+        StatBlock { value: root.fps-live; caption: "FPS REALES"; horizontal-stretch: 1; }
+        StatBlock { value: root.size-live; caption: "TAMAÑO"; horizontal-stretch: 1; }
+    }
+
+    NekoButton {
+        label: root.state == "idle" ? "Grabar" : "Detener";
+        icon: root.state == "idle" ? "record" : "stop";
+        primary: true;
+        accent: root.state == "idle" ? Tokens.accent : #e23b3b;
+        icon-tint: root.state == "idle" ? #12141a : #ffffff;
+        btn-enabled: root.state != "stopping";
+        clicked => { root.toggle-record(); }
+    }
+
+    NekoButton {
+        label: root.state == "paused" ? "Reanudar" : "Pausar";
+        icon: root.state == "paused" ? "play" : "pause";
+        icon-tint: root.state == "recording" || root.state == "paused"
+            ? Tokens.accent : #565c69;
+        btn-enabled: root.state == "recording" || root.state == "paused";
+        clicked => { root.toggle-pause(); }
+    }
+
+    // Estado / mensajes de error.
+    Text {
+        text: root.status;
+        color: root.status.starts-with("Error") || root.status.starts-with("FFmpeg")
+            ? #ff8080 : #8a91a2;
+        font-size: 10px;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        min-height: 26px;
+    }
+
+    // Verificación del pacing: frames reales frente a descartados.
+    Text {
+        text: root.stats;
+        visible: root.stats != "";
+        color: #667089;
+        font-size: 9px;
+        font-weight: 700;
+        horizontal-alignment: center;
+    }
+
+    Text {
+        text: root.hotkey-hint;
+        color: Tokens.text-mute;
+        font-size: 9px;
+        horizontal-alignment: center;
+    }
+
+    Rectangle { vertical-stretch: 1; }
+
+    HorizontalLayout {
+        spacing: 8px;
+        NekoButton {
+            horizontal-stretch: 1;
+            label: "Ajustes";
+            icon: "settings";
+            icon-outline: true;
+            icon-tint: Tokens.accent;
+            accent: Tokens.accent;
+            clicked => { root.open-settings(); }
+        }
+        NekoButton {
+            horizontal-stretch: 1;
+            label: "Grabaciones";
+            icon: "library";
+            icon-outline: true;
+            icon-tint: Tokens.accent;
+            accent: Tokens.accent;
+            clicked => { root.open-library(); }
+        }
+    }
+}

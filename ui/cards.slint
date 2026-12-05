@@ -1,0 +1,161 @@
+// Tarjeta de una grabación dentro del panel "Grabaciones".
+
+import { Icon, NekoButton, Tokens } from "common.slint";
+
+// Datos que Rust manda para cada tarjeta. El estado de conversión vive aquí (no en
+// la tarjeta) para que sobreviva al refresco del modelo.
+export struct RecordingEntry {
+    path: string,
+    name: string,
+    summary: string,
+    detail: string,
+    thumb: image,
+    has-thumb: bool,
+    converting: bool,
+    progress: int,
+    conv-status: string,
+}
+
+export component RecordingCard inherits Rectangle {
+    in property <RecordingEntry> entry;
+
+    callback play(string);
+    callback reveal(string);
+    callback convert(string);
+    callback cancel-convert(string);
+
+    height: 100px;
+    border-radius: 10px;
+    background: #1c202a;
+    border-width: 1px;
+    border-color: Tokens.panel-border;
+
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 10px;
+
+        // Miniatura: clic = reproducir.
+        Rectangle {
+            width: 104px;
+            height: 60px;
+            border-radius: 6px;
+            background: #0a0c10;
+            clip: true;
+
+            Image {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                source: root.entry.thumb;
+                image-fit: cover;
+                visible: root.entry.has-thumb;
+            }
+            Icon {
+                x: parent.width / 2 - 11px;
+                y: parent.height / 2 - 11px;
+                width: 22px;
+                height: 22px;
+                kind: "play-circle";
+                outline: true;
+                tint: #ffffff.with-alpha(0.6);
+                visible: !root.entry.has-thumb || thumb-touch.has-hover;
+            }
+            thumb-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.play(root.entry.path); }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+
+            Text {
+                text: root.entry.name;
+                color: Tokens.text;
+                font-size: 11px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: root.entry.summary;
+                color: #99a1b2;
+                font-size: 10px;
+                overflow: elide;
+            }
+            Text {
+                text: root.entry.detail;
+                color: Tokens.text-mute;
+                font-size: 10px;
+                overflow: elide;
+            }
+
+            if root.entry.converting : VerticalLayout {
+                spacing: 3px;
+                Rectangle {
+                    height: 5px;
+                    border-radius: 3px;
+                    background: #10131a;
+                    Rectangle {
+                        width: parent.width * root.entry.progress / 100;
+                        height: parent.height;
+                        border-radius: 3px;
+                        background: Tokens.accent;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: root.entry.conv-status;
+                        color: Tokens.accent;
+                        font-size: 9px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    NekoButton {
+                        width: 78px;
+                        label: "Cancelar";
+                        btn-height: 22px;
+                        btn-font-size: 10px;
+                        clicked => { root.cancel-convert(root.entry.path); }
+                    }
+                }
+            }
+
+            if !root.entry.converting : HorizontalLayout {
+                spacing: 5px;
+                NekoButton {
+                    width: 86px;
+                    label: "Reproducir";
+                    icon: "play";
+                    btn-height: 24px;
+                    btn-font-size: 10px;
+                    clicked => { root.play(root.entry.path); }
+                }
+                NekoButton {
+                    width: 74px;
+                    label: "Carpeta";
+                    icon: "folder";
+                    icon-outline: true;
+                    icon-tint: Tokens.text-dim;
+                    btn-height: 24px;
+                    btn-font-size: 10px;
+                    clicked => { root.reveal(root.entry.path); }
+                }
+                NekoButton {
+                    width: 94px;
+                    label: "Convertir";
+                    icon: "convert";
+                    icon-outline: true;
+                    icon-tint: Tokens.accent;
+                    accent: Tokens.accent;
+                    btn-height: 24px;
+                    btn-font-size: 10px;
+                    clicked => { root.convert(root.entry.path); }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,59 @@
+[package]
+name = "neko-screen-recorder"
+version = "1.0.0"
+edition = "2021"
+description = "Grabador de pantalla ligero para Windows con captura DXGI y encode NVENC"
+license = "AGPL-3.0-or-later"
+build = "build.rs"
+
+[dependencies]
+# UI declarativa (tema oscuro, widgets nativos)
+slint = { version = "1.19.1", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-femtovg",
+    "compat-1-2",
+    "accessibility",
+] }
+# Manejo de errores
+anyhow = "1.0.100"
+# Configuración persistente (TOML)
+serde = { version = "1.0.228", features = ["derive"] }
+toml = "0.9.8"
+# Marcas de tiempo para el nombre del archivo
+chrono = { version = "0.4.42", default-features = false, features = ["clock"] }
+# Metadatos de los vídeos de la biblioteca (ffprobe emite JSON)
+serde_json = "1.0.145"
+
+# API de Windows: DXGI Desktop Duplication, D3D11, registro y teclas
+[dependencies.windows]
+version = "0.101.0"
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D_Fxc",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Registry",
+    "Win32_System_Console",
+    "Win32_System_Performance",
+    "Win32_System_Threading",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell",
+    "Win32_UI_HiDpi",
+    "Win32_Graphics_Dwm",
+]
+
+[build-dependencies]
+slint-build = "1.19.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

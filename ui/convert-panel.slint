@@ -1,0 +1,311 @@
+// Panel lateral "Convertir": opciones para reencodar la grabación elegida.
+//
+// Códec y contenedor van separados (solo se ofrecen combinaciones válidas: la lista
+// de contenedores la recalcula Rust al cambiar el códec). Lo avanzado (resolución,
+// fps, bitrate de vídeo y audio) vive detrás de un desplegable para no abrumar.
+
+import { CheckBox, ComboBox, ScrollView, Slider } from "std-widgets.slint";
+import { Icon, NekoButton, PanelHeader, SettingLabel, Tokens } from "common.slint";
+
+export component ConvertPanel inherits Rectangle {
+    in property <string> file-name: "";
+    in property <string> file-meta: "";
+    in property <[string]> containers: ["MP4"];
+    in-out property <int> container-index: 0;
+    in property <[string]> codecs: ["H.264", "H.265", "AV1", "VP9"];
+    in-out property <int> codec-index: 0;
+    // 0 = lento (mejor compresión), 1 = rápido.
+    in-out property <int> preset-index: 0;
+    in-out property <bool> use-gpu: true;
+    in property <bool> gpu-possible: true;
+    in-out property <bool> advanced: false;
+    in-out property <int> res-index: 0;
+    in-out property <int> fps-index: 0;
+    in-out property <float> video-kbps: 12000;
+    in-out property <int> audio-index: 0;
+    in-out property <float> audio-kbps: 192;
+    in property <bool> running: false;
+    in property <int> progress: 0;
+    in property <string> speed: "";
+    in property <string> status: "";
+
+    callback close();
+    callback start();
+    callback cancel();
+    callback codec-changed(int);
+
+    width: 360px;
+    border-radius: 12px;
+    background: Tokens.panel;
+    border-width: 1px;
+    border-color: Tokens.panel-border;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 7px;
+
+        PanelHeader {
+            heading: "CONVERTIR";
+            subtitle: root.file-meta;
+            close => { root.close(); }
+        }
+
+        Text {
+            text: root.file-name;
+            color: Tokens.text;
+            font-size: 11px;
+            font-weight: 700;
+            overflow: elide;
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 7px;
+
+                // --- Contenedor / códec --------------------------------
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        SettingLabel { text: "CONTENEDOR"; }
+                        ComboBox {
+                            model: root.containers;
+                            current-index <=> root.container-index;
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        SettingLabel { text: "CÓDEC"; }
+                        ComboBox {
+                            model: root.codecs;
+                            current-index: root.codec-index;
+                            // Solo se avisa a Rust cuando el usuario cambia de códec;
+                            // si viene de Rust no hay nada que recalcular.
+                            changed current-index => {
+                                if (self.current-index != root.codec-index) {
+                                    root.codec-index = self.current-index;
+                                    root.codec-changed(self.current-index);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // --- Preset / GPU --------------------------------------
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        SettingLabel { text: "PRESET"; }
+                        ComboBox {
+                            model: ["Lento (mejor calidad)", "Rápido"];
+                            current-index <=> root.preset-index;
+                        }
+                    }
+                    CheckBox {
+                        text: "Usar GPU";
+                        checked <=> root.use-gpu;
+                        enabled: root.gpu-possible;
+                    }
+                }
+                if !root.gpu-possible : Text {
+                    text: "VP9 no tiene encoder en GPU: se hace en CPU.";
+                    color: Tokens.text-mute;
+                    font-size: 9px;
+                    wrap: word-wrap;
+                }
+
+                // --- Avanzado (desplegable) ----------------------------
+                Rectangle {
+                    height: 28px;
+                    border-radius: 6px;
+                    background: adv-touch.has-hover ? #22262f : Tokens.field;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 6px;
+                        Text {
+                            text: "AVANZADO";
+                            color: Tokens.text-dim;
+                            font-size: 10px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Rectangle {
+                            width: 14px;
+                            height: 14px;
+                            Icon {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                kind: root.advanced ? "chevron-up" : "chevron-down";
+                                outline: true;
+                                tint: Tokens.text-dim;
+                            }
+                        }
+                    }
+                    adv-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.advanced = !root.advanced; }
+                    }
+                }
+
+                if root.advanced : VerticalLayout {
+                    spacing: 7px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+                            SettingLabel { text: "RESOLUCIÓN"; }
+                            ComboBox {
+                                model: ["Original", "2160p", "1440p", "1080p", "720p", "480p"];
+                                current-index <=> root.res-index;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+                            SettingLabel { text: "FPS"; }
+                            ComboBox {
+                                model: ["Original", "60", "30", "24"];
+                                current-index <=> root.fps-index;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        Text {
+                            text: "BITRATE DE VÍDEO";
+                            color: #99a1b2;
+                            font-size: 10px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: Math.round(root.video-kbps / 1000) + " Mbps";
+                            color: Tokens.accent;
+                            font-size: 10px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Slider {
+                        value <=> root.video-kbps;
+                        minimum: 1000;
+                        maximum: 60000;
+                        step: 250;
+                    }
+
+                    Rectangle { height: 1px; background: #232833; }
+
+                    VerticalLayout {
+                        spacing: 3px;
+                        SettingLabel { text: "CÓDEC DE AUDIO"; }
+                        ComboBox {
+                            model: ["Copiar (sin recodificar)", "AAC", "Opus", "MP3", "Sin audio"];
+                            current-index <=> root.audio-index;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        Text {
+                            text: "BITRATE DE AUDIO";
+                            color: #99a1b2;
+                            font-size: 10px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: Math.round(root.audio-kbps) + " kbps";
+                            color: Tokens.accent;
+                            font-size: 10px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Slider {
+                        value <=> root.audio-kbps;
+                        minimum: 32;
+                        maximum: 512;
+                        step: 8;
+                        enabled: root.audio-index != 0 && root.audio-index != 4;
+                    }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+
+        // --- Progreso ------------------------------------------------
+        Rectangle {
+            height: 6px;
+            border-radius: 3px;
+            background: #10131a;
+            Rectangle {
+                width: parent.width * (root.progress / 100);
+                height: parent.height;
+                border-radius: 3px;
+                background: Tokens.accent;
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: root.progress + " %";
+                color: root.running ? Tokens.accent : Tokens.text-mute;
+                font-size: 11px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: root.speed;
+                color: Tokens.text-dim;
+                font-size: 10px;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            text: root.status;
+            visible: root.status != "";
+            color: root.status.starts-with("Error") ? #ff8080 : Tokens.text-mute;
+            font-size: 9px;
+            wrap: word-wrap;
+            max-height: 34px;
+        }
+
+        // --- Botones -------------------------------------------------
+        HorizontalLayout {
+            spacing: 8px;
+            NekoButton {
+                horizontal-stretch: 1;
+                label: root.running ? "Convirtiendo…" : "Convertir";
+                icon: "convert";
+                icon-outline: true;
+                icon-tint: root.running ? #565c69 : Tokens.accent;
+                primary: true;
+                accent: Tokens.accent;
+                btn-enabled: !root.running;
+                btn-height: 38px;
+                clicked => { root.start(); }
+            }
+            NekoButton {
+                width: 108px;
+                label: root.running ? "Cancelar" : "Cerrar";
+                btn-height: 38px;
+                clicked => { root.cancel(); }
+            }
+        }
+    }
+}

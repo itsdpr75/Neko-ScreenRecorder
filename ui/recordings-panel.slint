@@ -1,0 +1,118 @@
+// Panel "Grabaciones": lista con scroll de los vídeos de la carpeta de salida.
+
+import { ScrollView } from "std-widgets.slint";
+import { Icon, NekoButton, PanelHeader, Tokens } from "common.slint";
+import { RecordingCard, RecordingEntry } from "cards.slint";
+
+export component RecordingsPanel inherits Rectangle {
+    in property <[RecordingEntry]> entries: [];
+    in property <string> folder: "";
+    in property <string> panel-status: "";
+
+    callback refresh();
+    callback close-recordings();
+    callback play(string);
+    callback reveal(string);
+    callback convert(string);
+    callback cancel-convert(string);
+
+    width: 540px;
+    border-radius: 12px;
+    background: Tokens.panel;
+    border-width: 1px;
+    border-color: Tokens.panel-border;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+
+        PanelHeader {
+            heading: "GRABACIONES";
+            subtitle: root.entries.length + " vídeo(s)";
+            show-refresh: true;
+            refresh => { root.refresh(); }
+            close => { root.close-recordings(); }
+        }
+
+        Text {
+            text: root.folder;
+            color: Tokens.text-mute;
+            font-size: 9px;
+            overflow: elide;
+        }
+
+        // Carpeta vacía: mensaje amable en vez de una lista en blanco.
+        if root.entries.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: 10px;
+            background: #151821;
+            border-width: 1px;
+            border-color: #232833;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                // El layout alinea el icono a la izquierda: se centra a mano.
+                Rectangle {
+                    height: 34px;
+                    width: parent.width;
+                    Icon {
+                        x: (parent.width - 34px) / 2;
+                        width: 34px;
+                        height: 34px;
+                        kind: "library";
+                        outline: true;
+                        tint: #3d4452;
+                    }
+                }
+                Text {
+                    text: "Aún no hay grabaciones";
+                    color: Tokens.text-dim;
+                    font-size: 13px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Graba algo con el botón Grabar y aparecerá aquí.";
+                    color: Tokens.text-mute;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                }
+                NekoButton {
+                    width: 128px;
+                    label: "Actualizar";
+                    icon: "refresh";
+                    icon-outline: true;
+                    icon-tint: Tokens.accent;
+                    accent: Tokens.accent;
+                    btn-height: 30px;
+                    btn-font-size: 11px;
+                    clicked => { root.refresh(); }
+                }
+            }
+        }
+
+        if root.entries.length > 0 : ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 8px;
+                for entry in root.entries : RecordingCard {
+                    entry: entry;
+                    play(p) => { root.play(p); }
+                    reveal(p) => { root.reveal(p); }
+                    convert(p) => { root.convert(p); }
+                    cancel-convert(p) => { root.cancel-convert(p); }
+                }
+            }
+        }
+
+        Text {
+            text: root.panel-status;
+            visible: root.panel-status != "";
+            color: Tokens.text-mute;
+            font-size: 9px;
+            overflow: elide;
+        }
+    }
+}
+

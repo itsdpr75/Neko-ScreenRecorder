@@ -1,0 +1,466 @@
+// Raíz de Neko ScreenRecorder.
+//
+// Ventana compacta (440 px) para vivir en una esquina mientras se trabaja. Al abrir
+// Ajustes crece a 862 px y aparece el panel a la derecha; al abrir Grabaciones crece
+// a 1020 px, y si además se abre el conversor a 1392 px (tercera columna). El resto de
+// la interfaz está troceado en main-controls, settings-panel, recordings-panel,
+// convert-panel, cards y common.
+
+import { Palette } from "std-widgets.slint";
+import { IconButton, Tokens } from "common.slint";
+import { MainControls } from "main-controls.slint";
+import { SettingsPanel } from "settings-panel.slint";
+import { RecordingsPanel } from "recordings-panel.slint";
+import { ConvertPanel } from "convert-panel.slint";
+import { RecordingEntry } from "cards.slint";
+
+export component AppWindow inherits Window {
+    title: "Neko ScreenRecorder";
+    // Compacta en modo normal; crece hacia la derecha según el panel abierto.
+    width: root.settings-open
+        ? 862px
+        : (root.library-open ? (root.convert-open ? 1392px : 1020px) : 440px);
+    height: 620px;
+    background: Tokens.bg;
+    default-font-size: 12px;
+
+    // Tema oscuro forzado para los widgets nativos (independiente de Windows) y
+    // volcado del acento a los tokens que leen los componentes.
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+        Tokens.accent = root.accent-color;
+    }
+    changed accent-color => { Tokens.accent = root.accent-color; }
+
+    // --- Estado proveniente de Rust -------------------------------------
+    in-out property <color> accent-color: #ff7a45;
+    in-out property <string> state: "idle";            // idle | recording | paused | stopping
+    in-out property <string> elapsed: "00:00:00";
+    in-out property <string> fps-live: "0.0 fps";
+    in-out property <string> size-live: "0.0 MB";
+    in-out property <string> status: "Listo para grabar";
+    in-out property <string> stats: "";
+    in-out property <string> hotkey-hint: "F9 Grabar/Detener · F10 Pausa";
+    in-out property <string> source-label: "PANTALLA COMPLETA";
+    in-out property <bool> settings-open: false;
+    in-out property <bool> library-open: false;
+    in-out property <bool> blink: false;
+
+    // --- Ajustes (los lee y escribe Rust) -------------------------------
+    in-out property <int> s-fps-index: 3;
+    in-out property <string> s-fps-custom: "";
+    in-out property <int> s-res-index: 2;
+    in-out property <string> s-res-custom: "";
+    in-out property <int> s-bitrate-index: 2;
+    in-out property <string> s-bitrate-custom: "";
+    in-out property <int> s-codec-index: 0;
+    in-out property <int> s-container-index: 0;
+    in-out property <int> s-preset-index: 1;
+    in-out property <bool> s-cq-enabled: false;
+    in-out property <string> s-cq: "24";
+    in-out property <string> s-output-dir: "";
+    in-out property <bool> s-audio-desktop: false;
+    in-out property <bool> s-audio-mic: false;
+    in-out property <string> s-device-desktop: "";
+    in-out property <string> s-device-mic: "";
+    in-out property <string> s-hotkey-record: "F9";
+    in-out property <string> s-hotkey-pause: "F10";
+    in-out property <bool> s-record-cursor: true;
+    in-out property <bool> s-system-accent: true;
+    in-out property <string> s-accent-color: "#ff7a45";
+    in-out property <int> s-source-index: 0;
+    in-out property <int> s-window-index: -1;
+    in-out property <string> s-region-text: "Sin región";
+    in-out property <string> s-region-detail: "";
+    in-out property <bool> s-has-region: false;
+    in-out property <[string]> window-list: [];
+
+    // --- Biblioteca ------------------------------------------------------
+    in-out property <[RecordingEntry]> recordings: [];
+    in-out property <string> rec-folder: "";
+    in-out property <string> rec-status: "";
+
+    // --- Conversor -------------------------------------------------------
+    in-out property <bool> convert-open: false;
+    in-out property <string> conv-file-name: "";
+    in-out property <string> conv-file-meta: "";
+    in-out property <[string]> conv-containers: ["MP4", "MKV"];
+    in-out property <int> conv-container-index: 0;
+    in-out property <[string]> conv-codecs: ["H.264", "H.265", "AV1", "VP9"];
+    in-out property <int> conv-codec-index: 0;
+    in-out property <int> conv-preset-index: 0;
+    in-out property <bool> conv-use-gpu: true;
+    in-out property <bool> conv-gpu-possible: true;
+    in-out property <bool> conv-advanced: false;
+    in-out property <int> conv-res-index: 0;
+    in-out property <int> conv-fps-index: 0;
+    in-out property <float> conv-video-kbps: 12000;
+    in-out property <int> conv-audio-index: 0;
+    in-out property <float> conv-audio-kbps: 192;
+    in-out property <bool> conv-running: false;
+    in-out property <int> conv-progress: 0;
+    in-out property <string> conv-speed: "";
+    in-out property <string> conv-status: "";
+
+    callback toggle-record();
+    callback toggle-pause();
+    callback open-settings();
+    callback close-settings();
+    callback open-library();
+    callback close-recordings();
+    callback save-settings();
+    callback pick-region();
+    callback reload-windows();
+    callback recordings-refresh();
+    callback rec-play(string);
+    callback rec-reveal(string);
+    callback rec-convert(string);
+    callback rec-cancel(string);
+    callback conv-start();
+    callback conv-cancel();
+    callback conv-close();
+    callback conv-codec-changed(int);
+
+    // Piloto parpadeante mientras se graba.
+    Timer {
+        interval: 620ms;
+        running: root.state == "recording";
+        triggered => { root.blink = !root.blink; }
+    }
+
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+
+        // --- Columna principal -------------------------------------------
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 9px;
+
+            // Cabecera
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 9px;
+                    height: 9px;
+                    border-radius: 5px;
+                    background: root.state == "recording"
+                        ? #ff4747
+                        : (root.state == "paused"
+                            ? Tokens.warn
+                            : (root.state == "stopping" ? Tokens.warn : #49505f));
+                    opacity: root.state == "recording" && !root.blink ? 0.35 : 1.0;
+                }
+                Text {
+                    text: "Neko ScreenRecorder";
+                    color: Tokens.text;
+                    font-size: 15px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: root.state == "recording"
+                        ? "GRABANDO"
+                        : root.state == "paused"
+                        ? "PAUSA"
+                        : root.state == "stopping" ? "CERRANDO" : "INACTIVO";
+                    color: root.state == "recording"
+                        ? #ff6b6b
+                        : (root.state == "paused" ? Tokens.warn : #6d7484);
+                    font-size: 10px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                IconButton {
+                    icon: "settings";
+                    visible: !root.settings-open && !root.library-open;
+                    tint: Tokens.accent;
+                    clicked => { root.open-settings(); }
+                }
+            }
+
+            MainControls {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                state: root.state;
+                elapsed: root.elapsed;
+                fps-live: root.fps-live;
+                size-live: root.size-live;
+                status: root.status;
+                stats: root.stats;
+                hotkey-hint: root.hotkey-hint;
+                source-label: root.source-label;
+                blink: root.blink;
+                toggle-record => { root.toggle-record(); }
+                toggle-pause => { root.toggle-pause(); }
+                open-settings => { root.open-settings(); }
+                open-library => { root.open-library(); }
+            }
+        }
+
+        // --- Panel de ajustes -------------------------------------------
+        if root.settings-open : SettingsPanel {
+            s-fps-index <=> root.s-fps-index;
+            s-fps-custom <=> root.s-fps-custom;
+            s-res-index <=> root.s-res-index;
+            s-res-custom <=> root.s-res-custom;
+            s-bitrate-index <=> root.s-bitrate-index;
+            s-bitrate-custom <=> root.s-bitrate-custom;
+            s-codec-index <=> root.s-codec-index;
+            s-container-index <=> root.s-container-index;
+            s-preset-index <=> root.s-preset-index;
+            s-cq-enabled <=> root.s-cq-enabled;
+            s-cq <=> root.s-cq;
+            s-output-dir <=> root.s-output-dir;
+            s-audio-desktop <=> root.s-audio-desktop;
+            s-audio-mic <=> root.s-audio-mic;
+            s-device-desktop <=> root.s-device-desktop;
+            s-device-mic <=> root.s-device-mic;
+            s-hotkey-record <=> root.s-hotkey-record;
+            s-hotkey-pause <=> root.s-hotkey-pause;
+            s-record-cursor <=> root.s-record-cursor;
+            s-system-accent <=> root.s-system-accent;
+            s-accent-color <=> root.s-accent-color;
+            s-source-index <=> root.s-source-index;
+            s-window-index <=> root.s-window-index;
+            s-region-text: root.s-region-text;
+            s-region-detail: root.s-region-detail;
+            s-has-region: root.s-has-region;
+            window-list: root.window-list;
+            save-settings => { root.save-settings(); }
+            close-settings => { root.close-settings(); }
+            pick-region => { root.pick-region(); }
+            reload-windows => { root.reload-windows(); }
+        }
+
+        // --- Panel de grabaciones ---------------------------------------
+        if root.library-open : RecordingsPanel {
+            entries: root.recordings;
+            folder: root.rec-folder;
+            panel-status: root.rec-status;
+            refresh => { root.recordings-refresh(); }
+            close-recordings => { root.close-recordings(); }
+            play(p) => { root.rec-play(p); }
+            reveal(p) => { root.rec-reveal(p); }
+            convert(p) => { root.rec-convert(p); }
+            cancel-convert(p) => { root.rec-cancel(p); }
+        }
+
+        // --- Panel del conversor (tercera columna) -----------------------
+        if root.convert-open : ConvertPanel {
+            file-name: root.conv-file-name;
+            file-meta: root.conv-file-meta;
+            containers: root.conv-containers;
+            container-index <=> root.conv-container-index;
+            codecs: root.conv-codecs;
+            codec-index <=> root.conv-codec-index;
+            preset-index <=> root.conv-preset-index;
+            use-gpu <=> root.conv-use-gpu;
+            gpu-possible: root.conv-gpu-possible;
+            advanced <=> root.conv-advanced;
+            res-index <=> root.conv-res-index;
+            fps-index <=> root.conv-fps-index;
+            video-kbps <=> root.conv-video-kbps;
+            audio-index <=> root.conv-audio-index;
+            audio-kbps <=> root.conv-audio-kbps;
+            running: root.conv-running;
+            progress: root.conv-progress;
+            speed: root.conv-speed;
+            status: root.conv-status;
+            close => { root.conv-close(); }
+            start => { root.conv-start(); }
+            cancel => { root.conv-cancel(); }
+            codec-changed(i) => { root.conv-codec-changed(i); }
+        }
+    }
+}
+
+// Overlay a pantalla completa para elegir la región (estilo Recortes).
+//
+// Muestra una foto congelada del escritorio tomada justo antes de abrirse, oscurece
+// todo menos la selección y devuelve el rectángulo en coordenadas LÓGICAS; Rust las
+// convierte a píxeles físicos multiplicando por `scale-factor` (el DPI).
+export component RegionOverlay inherits Window {
+    title: "Elegir región";
+    // Sin marco y con el tamaño EXACTO de la pantalla, calculado en Rust a partir del
+    // monitor real. No se usa `set-fullscreen` después de mostrar: la ventana crecía
+    // por fuera de Slint, el contenido se quedaba en su tamaño declarado (1280x720) y
+    // aparecían franjas negras a la derecha y abajo.
+    no-frame: true;
+    width: root.vw;
+    height: root.vh;
+    background: #0b0d12;
+    default-font-size: 12px;
+
+    // Tamaño lógico de la pantalla (píxeles físicos / factor de escala).
+    in property <length> vw: 1920px;
+    in property <length> vh: 1080px;
+    in property <image> shot;
+    in property <bool> has-shot: false;
+    in property <float> scale-factor: 1.0;
+    in-out property <length> start-x: 0px;
+    in-out property <length> start-y: 0px;
+    in-out property <length> cur-x: 0px;
+    in-out property <length> cur-y: 0px;
+    in-out property <bool> dragging: false;
+
+    private property <length> sel-l: root.start-x < root.cur-x ? root.start-x : root.cur-x;
+    private property <length> sel-t: root.start-y < root.cur-y ? root.start-y : root.cur-y;
+    private property <length> sel-r: root.start-x > root.cur-x ? root.start-x : root.cur-x;
+    private property <length> sel-b: root.start-y > root.cur-y ? root.start-y : root.cur-y;
+    private property <length> sel-w: root.sel-r - root.sel-l;
+    private property <length> sel-h: root.sel-b - root.sel-t;
+    private property <bool> valid: root.sel-w >= 16px && root.sel-h >= 16px;
+
+    callback accepted();
+    callback cancelled();
+
+    // Foto congelada del escritorio.
+    Image {
+        x: 0;
+        y: 0;
+        width: root.vw;
+        height: root.vh;
+        source: root.shot;
+        visible: root.has-shot;
+        image-fit: fill;
+    }
+
+    // Oscurecido exterior (4 rectángulos alrededor de la selección).
+    Rectangle { x: 0; y: 0; width: root.vw; height: root.sel-t; background: #05070a.with-alpha(0.62); }
+    Rectangle {
+        x: 0;
+        y: root.sel-b;
+        width: root.vw;
+        height: root.vh > root.sel-b ? root.vh - root.sel-b : 0px;
+        background: #05070a.with-alpha(0.62);
+    }
+    Rectangle {
+        x: 0;
+        y: root.sel-t;
+        width: root.sel-l;
+        height: root.sel-h > 0px ? root.sel-h : 0px;
+        background: #05070a.with-alpha(0.62);
+    }
+    Rectangle {
+        x: root.sel-r;
+        y: root.sel-t;
+        width: root.vw > root.sel-r ? root.vw - root.sel-r : 0px;
+        height: root.sel-h > 0px ? root.sel-h : 0px;
+        background: #05070a.with-alpha(0.62);
+    }
+
+    // Borde y etiqueta de la selección.
+    Rectangle {
+        x: root.sel-l;
+        y: root.sel-t;
+        width: root.sel-w;
+        height: root.sel-h;
+        border-width: 2px;
+        border-color: Tokens.accent;
+        background: transparent;
+        visible: root.valid;
+    }
+    Rectangle {
+        x: root.sel-l;
+        y: root.sel-t > 28px ? root.sel-t - 28px : 0px;
+        width: root.sel-w > 96px ? root.sel-w : 96px;
+        height: 24px;
+        border-radius: 5px;
+        background: #05070a;
+        visible: root.valid;
+        Text {
+            x: 8px;
+            width: parent.width - 16px;
+            height: parent.height;
+            text: Math.round(root.sel-w / 1px) + " x " + Math.round(root.sel-h / 1px) + " px";
+            color: Tokens.accent;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+
+    // Teclado: Enter acepta y Esc cancela. El foco vive aquí, sin sondeo con
+    // `GetAsyncKeyState`: así la ventana principal puede quedarse quieta mientras el
+    // overlay está abierto (tocar sus propiedades rompía la captura del ratón).
+    FocusScope {
+        x: 0;
+        y: 0;
+        width: root.vw;
+        height: root.vh;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.cancelled();
+                accept
+            } else if (event.text == Key.Return) {
+                if (root.valid) {
+                    root.accepted();
+                }
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+
+    // Instrucciones.
+    Rectangle {
+        x: root.vw / 2 - 285px;
+        y: 18px;
+        width: 570px;
+        height: 58px;
+        border-radius: 10px;
+        background: #05070a.with-alpha(0.88);
+        border-width: 1px;
+        border-color: #2a3040;
+        VerticalLayout {
+            padding: 8px;
+            spacing: 2px;
+            Text {
+                text: "Arrastra para elegir la región que se graba";
+                color: Tokens.text;
+                font-size: 13px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "Suelta el botón para aceptar · Enter acepta · Esc cancela";
+                color: #8a91a2;
+                font-size: 10px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // Cobertura total explícita: un TouchArea hijo de una Window sin geometría queda
+    // en 0x0 y no recibe ningún evento de ratón.
+    touch := TouchArea {
+        x: 0;
+        y: 0;
+        width: root.vw;
+        height: root.vh;
+        mouse-cursor: crosshair;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.start-x = touch.mouse-x;
+                root.start-y = touch.mouse-y;
+                root.cur-x = touch.mouse-x;
+                root.cur-y = touch.mouse-y;
+                root.dragging = true;
+            }
+            if (e.kind == PointerEventKind.move && root.dragging) {
+                root.cur-x = touch.mouse-x.clamp(0px, touch.width);
+                root.cur-y = touch.mouse-y.clamp(0px, touch.height);
+            }
+            if (e.kind == PointerEventKind.up && root.dragging) {
+                root.dragging = false;
+                if (root.valid) {
+                    root.accepted();
+                }
+            }
+        }
+    }
+}

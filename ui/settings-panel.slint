@@ -1,0 +1,336 @@
+// Panel de ajustes (a la derecha de la ventana). Sin scroll vertical: cabe entero.
+
+import { CheckBox, ComboBox, LineEdit } from "std-widgets.slint";
+import { NekoButton, PanelHeader, SettingLabel, Tokens } from "common.slint";
+
+export component SettingsPanel inherits Rectangle {
+    in-out property <int> s-fps-index: 3;
+    in-out property <string> s-fps-custom: "";
+    in-out property <int> s-res-index: 2;
+    in-out property <string> s-res-custom: "";
+    in-out property <int> s-bitrate-index: 2;
+    in-out property <string> s-bitrate-custom: "";
+    in-out property <int> s-codec-index: 0;
+    in-out property <int> s-container-index: 0;
+    in-out property <int> s-preset-index: 1;
+    in-out property <bool> s-cq-enabled: false;
+    in-out property <string> s-cq: "24";
+    in-out property <string> s-output-dir: "";
+    in-out property <bool> s-audio-desktop: false;
+    in-out property <bool> s-audio-mic: false;
+    in-out property <string> s-device-desktop: "";
+    in-out property <string> s-device-mic: "";
+    in-out property <string> s-hotkey-record: "F9";
+    in-out property <string> s-hotkey-pause: "F10";
+    in-out property <bool> s-record-cursor: true;
+    in-out property <bool> s-system-accent: true;
+    in-out property <string> s-accent-color: "#ff7a45";
+    // Fuente de captura.
+    in-out property <int> s-source-index: 0;
+    in property <string> s-region-text: "Sin región";
+    in property <bool> s-has-region: false;
+    in property <string> s-region-detail: "";
+    in-out property <int> s-window-index: -1;
+    in property <[string]> window-list: [];
+
+    callback save-settings();
+    callback close-settings();
+    callback pick-region();
+    callback reload-windows();
+
+    width: 398px;
+    border-radius: 12px;
+    background: Tokens.panel;
+    border-width: 1px;
+    border-color: Tokens.panel-border;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+
+        PanelHeader {
+            heading: "AJUSTES";
+            close => { root.close-settings(); }
+        }
+
+        // --- Fuente de captura ------------------------------------------
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                SettingLabel { text: "FUENTE DE CAPTURA"; }
+                ComboBox {
+                    model: ["Pantalla completa", "Región de pantalla", "Ventana específica"];
+                    current-index <=> root.s-source-index;
+                }
+            }
+            VerticalLayout {
+                width: 168px;
+                spacing: 3px;
+                SettingLabel { text: "ZONA"; }
+                Rectangle {
+                    height: 26px;
+                    border-radius: 5px;
+                    background: Tokens.field;
+                    Text {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        height: parent.height;
+                        text: root.s-source-index == 0
+                            ? "Monitor completo"
+                            : root.s-source-index == 1
+                            ? root.s-region-text
+                            : root.s-window-index >= 0 ? "Sigue a la ventana" : "Sin elegir";
+                        color: Tokens.text-dim;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
+        // Región: resumen + botones.
+        if root.s-source-index == 1 : HorizontalLayout {
+            spacing: 6px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.s-region-detail;
+                color: Tokens.text-mute;
+                font-size: 10px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            NekoButton {
+                width: 130px;
+                label: root.s-has-region ? "Redefinir región" : "Elegir región";
+                icon: "region";
+                icon-outline: true;
+                icon-tint: Tokens.accent;
+                accent: Tokens.accent;
+                btn-height: 30px;
+                btn-font-size: 11px;
+                clicked => { root.pick-region(); }
+            }
+        }
+
+        // Ventana: desplegable con las ventanas visibles.
+        if root.s-source-index == 2 : HorizontalLayout {
+            spacing: 6px;
+            ComboBox {
+                horizontal-stretch: 1;
+                model: root.window-list;
+                current-index <=> root.s-window-index;
+            }
+            NekoButton {
+                width: 46px;
+                label: "";
+                icon: "refresh";
+                icon-outline: true;
+                icon-tint: Tokens.accent;
+                accent: Tokens.accent;
+                btn-height: 30px;
+                clicked => { root.reload-windows(); }
+            }
+        }
+
+        // --- FPS / resolución -------------------------------------------
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                SettingLabel { text: "FPS"; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    ComboBox {
+                        horizontal-stretch: 1;
+                        model: ["120", "90", "75", "60", "50", "45", "30", "25", "24", "20", "15", "12", "8", "Personalizado"];
+                        current-index <=> root.s-fps-index;
+                    }
+                    if root.s-fps-index == 13 : LineEdit {
+                        width: 78px;
+                        text <=> root.s-fps-custom;
+                        placeholder-text: "1-240";
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                SettingLabel { text: "RESOLUCIÓN"; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    ComboBox {
+                        horizontal-stretch: 1;
+                        enabled: root.s-source-index == 0;
+                        model: ["3840x2160", "2560x1440", "1920x1080", "1600x900", "1280x720", "Personalizado"];
+                        current-index <=> root.s-res-index;
+                    }
+                    if root.s-res-index == 5 && root.s-source-index == 0 : LineEdit {
+                        width: 92px;
+                        text <=> root.s-res-custom;
+                        placeholder-text: "1440x1080";
+                    }
+                }
+            }
+        }
+
+        // --- Bitrate / preset -------------------------------------------
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                SettingLabel { text: "BITRATE"; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    ComboBox {
+                        horizontal-stretch: 1;
+                        enabled: !root.s-cq-enabled;
+                        model: ["Bajo (15 Mbps)", "Medio (25 Mbps)", "Alto (40 Mbps)", "Ultra (80 Mbps)", "Personalizado"];
+                        current-index <=> root.s-bitrate-index;
+                    }
+                    if root.s-bitrate-index == 4 && !root.s-cq-enabled : LineEdit {
+                        width: 78px;
+                        text <=> root.s-bitrate-custom;
+                        placeholder-text: "1-200";
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                SettingLabel { text: "PRESET NVENC"; }
+                ComboBox {
+                    model: ["p6 (rápido)", "p7 (calidad)"];
+                    current-index <=> root.s-preset-index;
+                }
+            }
+        }
+
+        // --- Códec / contenedor -----------------------------------------
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                SettingLabel { text: "CÓDEC"; }
+                ComboBox {
+                    model: ["AV1 (av1_nvenc)", "H.264 (h264_nvenc)", "HEVC (hevc_nvenc)"];
+                    current-index <=> root.s-codec-index;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                SettingLabel { text: "CONTENEDOR"; }
+                ComboBox {
+                    model: ["MKV", "MP4", "WebM"];
+                    current-index <=> root.s-container-index;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            CheckBox {
+                horizontal-stretch: 1;
+                text: "Calidad constante (CQ)";
+                checked <=> root.s-cq-enabled;
+            }
+            if root.s-cq-enabled : LineEdit {
+                width: 96px;
+                text <=> root.s-cq;
+                placeholder-text: "CQ 18-40";
+            }
+        }
+
+        VerticalLayout {
+            spacing: 3px;
+            SettingLabel { text: "CARPETA DE SALIDA"; }
+            LineEdit {
+                text <=> root.s-output-dir;
+                placeholder-text: "%USERPROFILE%\\Videos\\NekoScreenRecorder";
+            }
+        }
+
+        CheckBox {
+            text: "Grabar el puntero del ratón";
+            checked <=> root.s-record-cursor;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            CheckBox {
+                horizontal-stretch: 1;
+                text: "Audio del escritorio";
+                checked <=> root.s-audio-desktop;
+            }
+            CheckBox {
+                horizontal-stretch: 1;
+                text: "Micrófono";
+                checked <=> root.s-audio-mic;
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                horizontal-stretch: 1;
+                enabled: root.s-audio-desktop;
+                text <=> root.s-device-desktop;
+                placeholder-text: "Dispositivo (vacío = auto)";
+            }
+            LineEdit {
+                horizontal-stretch: 1;
+                enabled: root.s-audio-mic;
+                text <=> root.s-device-mic;
+                placeholder-text: "Micrófono (vacío = defecto)";
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                background: Tokens.accent;
+                border-width: 1px;
+                border-color: #3a4150;
+            }
+            CheckBox {
+                horizontal-stretch: 1;
+                text: "Color de acento de Windows";
+                checked <=> root.s-system-accent;
+            }
+            LineEdit {
+                width: 92px;
+                enabled: !root.s-system-accent;
+                text <=> root.s-accent-color;
+                placeholder-text: "#ff7a45";
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        HorizontalLayout {
+            spacing: 8px;
+            NekoButton {
+                horizontal-stretch: 1;
+                label: "Guardar ajustes";
+                primary: true;
+                accent: Tokens.accent;
+                btn-height: 40px;
+                clicked => { root.save-settings(); }
+            }
+            NekoButton {
+                label: "Cerrar";
+                width: 118px;
+                btn-height: 40px;
+                clicked => { root.close-settings(); }
+            }
+        }
+    }
+}
