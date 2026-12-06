@@ -6,7 +6,7 @@ grabación local de alta calidad, con parada instantánea, para luego acelerar e
 en el editor y montar *timelapses* de modelado.
 
 - **Captura:** DXGI Desktop Duplication (la ruta de menor sobrecarga en Windows).
-- **Codificación:** NVENC sobre GPU (AV1 / HEVC / H.264) mediante FFmpeg.
+- **Codificación:** por GPU con **NVIDIA NVENC, AMD AMF o Intel Quick Sync** (AV1 / HEVC / H.264) vía FFmpeg, con **caída automática a CPU** (`libx264` / `libx265` / `libsvtav1`) si la máquina no tiene encoder compatible.
 - **Contenedor por defecto:** MKV (tolerante a cortes: un cierre forzado no destruye la grabación).
 - **UI:** Slint, tema oscuro, ventana compacta (440 px) que crece a 862 px al abrir los ajustes.
 - **Cursor:** el puntero del ratón se compone sobre el vídeo (GPU), opcional y configurable.
@@ -20,17 +20,26 @@ en el editor y montar *timelapses* de modelado.
 |---|---|
 | Windows | 10 1803 o superior (por el waitable timer de alta resolución) |
 | Rust | 1.96.0 (edition 2021) |
-| FFmpeg | build con `--enable-nvenc` (probado con gyan.dev *full build* 2025-05-07). Puede ir junto al `.exe`; ver §2 |
-| GPU | NVIDIA con NVENC. Probado en **RTX 5070 Ti** (driver 610.88). AV1 NVENC requiere RTX 40/50. |
+| FFmpeg | build *full* con NVENC/AMF/QSV (probado con gyan.dev *full build* 2025-05-07). Puede ir junto al `.exe`; ver §2 |
+| GPU | Cualquier GPU con encoder de hardware: NVIDIA (NVENC), AMD (AMF) o Intel (Quick Sync, incluida iGPU). Probado en **RTX 5070 Ti** (driver 610.88). AV1 NVENC requiere RTX 40/50; AMF AV1, RDNA 3; QSV AV1, Arc. |
+| CPU | Sin GPU compatible se graba con CPU. Probado: `libx264`/`libx265`/`libsvtav1` a 1080p60 (~150 fps con `ultrafast`/preset 12 en un Ryzen 9). |
 
 Comprobaciones rápidas:
 
 ```bash
 cargo --version && rustc --version
 ffmpeg -version
-ffmpeg -h encoder=av1_nvenc    # debe listar el encoder
-nvidia-smi                     # GPU + driver
+ffmpeg -h encoder=av1_nvenc    # NVIDIA: debe listar el encoder
+ffmpeg -h encoder=h264_amf     # AMD
+ffmpeg -h encoder=h264_qsv     # Intel
+ffmpeg -encoders | findstr "_nvenc _amf _qsv"
 ```
+
+La app no se fía de esa lista del build (todos los FFmpeg *full* traen los tres
+encoders aunque no haya GPU): la primera vez codifica 3 frames de prueba con cada
+candidato y usa el primero que funcione de verdad. En el selector de códec se ve el
+encoder elegido (`AV1 (av1_amf)`, `H.264 (h264_nvenc)`, `AV1 (libsvtav1)`…), y la
+prioridad es NVENC → AMF → QSV → CPU.
 
 ### Dónde busca FFmpeg
 
@@ -81,12 +90,13 @@ cada build) y el script solo se reejecuta cuando cambia él mismo o la interfaz;
 borras los binarios a mano, toca `build.rs` para que vuelvan.
 
 Con eso, `target\release\` es una **carpeta portable completa**: se puede copiar a un
-USB o a otro equipo con Windows 10/11 + NVIDIA y funciona sin instalar FFmpeg.
+USB o a otro equipo con Windows 10/11 y funciona sin instalar FFmpeg (la codificación
+se adapta a la GPU que haya, o a la CPU).
 
 ### Paquete e instalador
 
 ```powershell
-setup\Crear-Setup.cmd                 # dist\NekoScreenRecorder-1.0.0-Setup.exe (instalador)
+setup\Crear-Setup.cmd                 # dist\NekoScreenRecorder-1.4.0-Setup.exe (instalador)
 setup\Crear-Setup.cmd -Build          # además compila con cargo
 setup\Crear-Paquete.cmd               # solo dist\NekoScreenRecorder (portable, sin instalador)
 setup\Crear-Paquete.cmd -Build -Zip   # portable + ZIP
@@ -116,7 +126,7 @@ winget install --id JRSoftware.InnoSetup --source winget
 Instalación desatendida (para pruebas o despliegue):
 
 ```powershell
-dist\NekoScreenRecorder-1.0.0-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+dist\NekoScreenRecorder-1.4.0-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 
 También queda el instalador en PowerShell (`setup\Instalar.cmd`), útil sin Inno Setup
@@ -205,8 +215,10 @@ duración, fps, resolución, bitrate, códec, contenedor y tamaño; los metadato
     recalcula (H.264/H.265 → MP4 o MKV; AV1 → MP4, MKV o WebM; VP9 → WebM o MKV).
   - **Preset**: *Lento (mejor calidad)* o *Rápido* (x264/x265 `slow`/`veryfast`,
     NVENC `p7`/`p5`, SVT-AV1 `4`/`8`, VP9 `cpu-used 2`/`5`).
-  - **Usar GPU**: usa `h264_nvenc`, `hevc_nvenc` o `av1_nvenc` cuando el códec tiene
-    encoder en la tarjeta. VP9 no lo tiene: la casilla se deshabilita y se hace en CPU.
+  - **Usar GPU**: usa el mejor encoder de la tarjeta (`h264_nvenc`/`_amf`/`_qsv`, etc.)
+    cuando el códec tiene encoder compatible; si no hay ninguno, la conversión cae a
+    CPU sola. VP9 no tiene encoder de GPU en la app: la casilla se deshabilita y se hace
+    con `libvpx-vp9`.
   - **Avanzado** (desplegable): resolución y fps de salida (en la misma fila), slider de
     **bitrate de vídeo** y, debajo, códec de audio (copiar / AAC / Opus / MP3 / sin audio)
     y slider de **bitrate de audio**.
@@ -229,9 +241,9 @@ panel aparece a la derecha, sin scroll vertical. Valores por defecto:
 | FPS | 60 | 120, 90, 75, 60, 50, 45, 30, 25, 24, 20, 15, 12, 8 + personalizado |
 | Resolución | 1920x1080 | 3840x2160, 2560x1440, 1920x1080, 1600x900, 1280x720 + personalizada |
 | Bitrate | 40 Mbps | 15 / 25 / 40 / 80 Mbps + personalizado, o modo CQ |
-| Códec | AV1 (`av1_nvenc`) | `h264_nvenc`, `hevc_nvenc` |
+| Códec | AV1 (mejor encoder disponible) | H.264, HEVC |
 | Contenedor | MKV | MP4, WebM |
-| Preset NVENC | p7 (máxima calidad) | p6 (más rápido) |
+| Preset | Calidad (p7 / `quality` / `slow` / `veryfast`) | Rápido (p6 / `speed` / `veryfast` / `ultrafast`) |
 | Audio | desactivado | escritorio (Stereo Mix) y/o micrófono |
 | Puntero del ratón | sí (`record_cursor = true`) | sí / no |
 | Fuente | pantalla completa (`capture_source = "full"`) | `region` / `window` |
@@ -264,6 +276,7 @@ capture/mod.rs  ── DXGI Desktop Duplication + recorte (región/ventana) + pu
 capture/cursor.rs ── composición del cursor en GPU (shader D3D11)
 window.rs       ── EnumWindows, rect DWM de la ventana seguida, estados
 library/mod.rs  ── escaneo de la carpeta, ffprobe JSON, miniaturas en caché
+encoder/hw.rs   ── detección NVENC/AMF/QSV/CPU y flags de cada familia
 convert/mod.rs  ── conversiones FFmpeg con progreso y cancelación
 config/mod.rs   ── TOML, presets, color de acento del registro
 hotkeys.rs      ── GetAsyncKeyState (F1-F24, A-Z, 0-9)
@@ -369,7 +382,11 @@ Notas de los flags:
 - `-vf format=nv12` + `-pix_fmt nv12` = formato que consume NVENC (conversión en
   swscale, vectorizada; el encoder sigue en GPU).
 - `-g fps*2` = GOP de 2 s: más eficiente y cómodo al acelerar en el editor.
-- Modo CQ: sustituye `-rc vbr -b:v …` por `-rc constqp -qp <valor>`.
+- Con GPU AMD o Intel cambian los flags: AMF usa `-quality quality|speed -rc vbr_peak`
+  (o `-rc cqp -qp_i/-qp_p/-qp_b` en modo CQ) y QSV `-preset veryfast|slow`
+  (`-global_quality` en modo CQ). En CPU: `-preset ultrafast|veryfast` + `-crf`/`-b:v`
+  (`libsvtav1` con `-preset 12|9`).
+- Modo CQ NVENC: sustituye `-rc vbr -b:v …` por `-rc constqp -qp <valor>`.
 - Con audio: se añaden `-f dshow -i audio="…"`, `-map 1:a:0` y `-c:a aac -b:a 192k`
   (`libopus` si el contenedor es WebM).
 
@@ -464,8 +481,9 @@ Los MKV quedan en `%USERPROFILE%\Videos\NekoScreenRecorder`.
     Las miniaturas y metadatos se cachean por ruta + fecha + tamaño: si un archivo cambia,
     se regeneran.
 19. **Conversión:** VP9 es siempre software (`libvpx-vp9`) y por eso la casilla de GPU
-    se deshabilita con ese códec; H.264/H.265/AV1 usan NVENC si la casilla está marcada
-    (AV1 necesita Ada o superior) y `libx264`/`libx265`/`libsvtav1` si no. Se permite una
+    se deshabilita con ese códec; H.264/H.265/AV1 usan el encoder de la GPU (NVENC, AMF
+    o QSV) si la casilla está marcada, y `libx264`/`libx265`/`libsvtav1` si no hay GPU
+    compatible o la casilla está desmarcada. Se permite una
     conversión por archivo; se puede convertir mientras se graba. Si el contenedor no
     admite el audio original (AAC en WebM) se recodifica solo, y el panel lo avisa.
     No hay preset de GIF.

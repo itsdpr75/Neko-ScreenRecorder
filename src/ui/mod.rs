@@ -163,9 +163,28 @@ pub fn run(cfg: Config) -> Result<()> {
     ui.set_state("idle".into());
     ui.set_status(t("status_ready").into());
 
-    // Aviso temprano si el FFmpeg en uso (junto al .exe o en el PATH) no trae NVENC.
-    if let Err(e) = encoder::encoder_available("av1_nvenc") {
-        ui.set_status(err_status(e).into());
+    // Detección del encoder en segundo plano: probar NVENC/AMF/QSV tarda unas
+    // décimas por candidato, así que no se bloquea el arranque. Al terminar, el
+    // selector de códec muestra el encoder real de esta máquina; si FFmpeg no
+    // arranca o no trae ningún encoder utilizable, se avisa en la barra de estado.
+    {
+        let weak = ui.as_weak();
+        let codec = app.cfg.borrow().codec;
+        thread::spawn(move || {
+            let labels: Vec<SharedString> = encoder::hw::codec_labels()
+                .into_iter()
+                .map(SharedString::from)
+                .collect();
+            let probe = encoder::encoder_available(codec.encoder());
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_s_codec_labels(ModelRc::new(VecModel::from(labels)));
+                    if let Err(e) = probe {
+                        ui.set_status(err_status(e).into());
+                    }
+                }
+            });
+        });
     }
 
     // --- Callbacks --------------------------------------------------------

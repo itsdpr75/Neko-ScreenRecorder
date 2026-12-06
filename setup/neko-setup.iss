@@ -5,7 +5,7 @@
 ; si falta algo, compílalo antes.
 
 #define AppName "Neko ScreenRecorder"
-#define AppVersion "1.0.0"
+#define AppVersion "1.4.0"
 #define AppPublisher "Neko"
 #define AppExe "neko-screen-recorder.exe"
 #define DistDir "..\dist\NekoScreenRecorder"
@@ -16,7 +16,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.4.0.0
 VersionInfoDescription=Instalador de {#AppName}
 VersionInfoProductName={#AppName}
 VersionInfoProductVersion={#AppVersion}

@@ -66,6 +66,8 @@ export component AppWindow inherits Window {
     in-out property <int> s-bitrate-index: 2;
     in-out property <string> s-bitrate-custom: "";
     in-out property <int> s-codec-index: 0;
+    // Etiquetas con el encoder real de la máquina; Rust las rellena al arrancar.
+    in-out property <[string]> s-codec-labels: ["AV1", "H.264", "HEVC"];
     in-out property <int> s-container-index: 0;
     in-out property <int> s-preset-index: 1;
     in-out property <bool> s-cq-enabled: false;
@@ -222,6 +224,7 @@ export component AppWindow inherits Window {
             s-bitrate-index <=> root.s-bitrate-index;
             s-bitrate-custom <=> root.s-bitrate-custom;
             s-codec-index <=> root.s-codec-index;
+            codec-labels: root.s-codec-labels;
             s-container-index <=> root.s-container-index;
             s-preset-index <=> root.s-preset-index;
             s-cq-enabled <=> root.s-cq-enabled;

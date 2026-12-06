@@ -13,8 +13,10 @@
 // Al detener solo se cierra el pipe y se espera a que FFmpeg escriba el cierre del MKV:
 // no hay post-proceso, por eso la parada es instantánea.
 
+pub mod hw;
+
 use crate::capture::{self, Capturer, Target};
-use crate::config::{CaptureSource, Config, Container, RateMode};
+use crate::config::{CaptureSource, Config, Container};
 use crate::ffmpeg;
 use crate::window::{Rect, WindowState};
 use anyhow::{anyhow, bail, Context, Result};
@@ -282,26 +284,11 @@ pub fn build_command(
     a.extend(["-vf".into(), vf]);
     a.extend(["-pix_fmt".into(), "nv12".into()]);
 
-    // Codificador NVENC.
-    a.extend(["-c:v".into(), cfg.codec.encoder().into()]);
-    a.extend(["-preset".into(), cfg.preset.clone()]);
-    a.extend(["-tune".into(), "hq".into()]);
-    match cfg.rate_mode {
-        RateMode::Bitrate => {
-            let m = format!("{}M", cfg.bitrate_mbps);
-            a.extend(["-rc".into(), "vbr".into()]);
-            a.extend(["-b:v".into(), m.clone()]);
-            a.extend(["-maxrate".into(), m]);
-            a.extend(["-bufsize".into(), format!("{}M", cfg.bitrate_mbps * 2)]);
-        }
-        RateMode::Cq => {
-            a.extend(["-rc".into(), "constqp".into()]);
-            a.extend(["-qp".into(), cfg.cq.to_string()]);
-        }
-    }
-    // GOP de 2 segundos: mejor calidad y búsqueda cómoda al acelerar en el editor.
-    a.extend(["-g".into(), (cfg.fps * 2).to_string()]);
-    a.extend(["-rc-lookahead".into(), "0".into()]);
+    // Codificador: se elige el mejor disponible en esta máquina (NVENC, AMF, QSV)
+    // con caída automática a CPU. Cada familia lleva sus propios flags.
+    let encoder = hw::best(hw::candidates(cfg.codec));
+    a.extend(["-c:v".into(), encoder.into()]);
+    a.extend(hw::video_args(encoder, cfg));
 
     // Etiquetado de color estándar para escritorio SDR.
     a.extend([
@@ -574,6 +561,11 @@ fn worker_main(cfg: Config, out: PathBuf, shared: Arc<Shared>) {
     let (program, args) = build_command(&enc_cfg, &out, src_w, src_h, &audio);
     let cmd_line = command_line(&program, &args);
     *shared.command.lock().unwrap() = Some(cmd_line.clone());
+    shared.push_log(format!(
+        "Codificador: {} ({})",
+        enc_cfg.codec.encoder(),
+        hw::family_label(enc_cfg.codec.encoder())
+    ));
     shared.push_log(format!("Comando: {cmd_line}"));
 
     let mut child = match spawn_ffmpeg(&program, &args) {

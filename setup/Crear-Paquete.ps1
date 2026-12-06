@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $release = Join-Path $root 'target\release'
 $exeName = 'neko-screen-recorder.exe'
-$version = '1.0.0'
+$version = '1.4.0'
 
 if ($Build) {
     Write-Host 'Compilando (cargo build --release)...'

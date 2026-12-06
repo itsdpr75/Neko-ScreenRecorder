@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 
 $AppName = 'Neko Screen Recorder'
 $ExeName = 'neko-screen-recorder.exe'
-$Version = '1.0.0'
+$Version = '1.4.0'
 $Tools = @('ffmpeg.exe', 'ffprobe.exe')
 
 # --- 1) Localizar los archivos a instalar ---------------------------------

@@ -12,6 +12,7 @@ export component SettingsPanel inherits Rectangle {
     in-out property <int> s-bitrate-index: 2;
     in-out property <string> s-bitrate-custom: "";
     in-out property <int> s-codec-index: 0;
+    in-out property <[string]> codec-labels: ["AV1", "H.264", "HEVC"];
     in-out property <int> s-container-index: 0;
     in-out property <int> s-preset-index: 1;
     in-out property <bool> s-cq-enabled: false;
@@ -233,7 +234,7 @@ export component SettingsPanel inherits Rectangle {
                 spacing: 3px;
                 SettingLabel { text: Tr.settings_codec; }
                 ComboBox {
-                    model: ["AV1 (av1_nvenc)", "H.264 (h264_nvenc)", "HEVC (hevc_nvenc)"];
+                    model: root.codec-labels;
                     current-index <=> root.s-codec-index;
                 }
             }

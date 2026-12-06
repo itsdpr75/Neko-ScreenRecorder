@@ -30,20 +30,17 @@ pub enum Codec {
 }
 
 impl Codec {
-    /// Nombre del encoder de FFmpeg.
+    /// Nombre del encoder de FFmpeg que se usará de verdad en esta máquina
+    /// (NVENC, AMF, QSV o, si no hay GPU compatible, el de CPU).
     pub fn encoder(&self) -> &'static str {
-        match self {
-            Codec::Av1 => "av1_nvenc",
-            Codec::H264 => "h264_nvenc",
-            Codec::Hevc => "hevc_nvenc",
-        }
+        crate::encoder::hw::best(crate::encoder::hw::candidates(*self))
     }
 
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> String {
         match self {
-            Codec::Av1 => "AV1 (av1_nvenc)",
-            Codec::H264 => "H.264 (h264_nvenc)",
-            Codec::Hevc => "HEVC (hevc_nvenc)",
+            Codec::Av1 => format!("AV1 ({})", self.encoder()),
+            Codec::H264 => format!("H.264 ({})", self.encoder()),
+            Codec::Hevc => format!("HEVC ({})", self.encoder()),
         }
     }
 

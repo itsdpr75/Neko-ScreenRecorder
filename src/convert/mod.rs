@@ -17,6 +17,8 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 
+use crate::encoder::hw::Family as HwFamily;
+
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 // ---------------------------------------------------------------------------
@@ -168,7 +170,12 @@ impl Options {
 
     /// "MP4 · H.264" para los mensajes de estado.
     pub fn label(&self) -> String {
-        let gpu = if self.use_gpu && self.codec.gpu_available() {
+        // Solo se anuncia "(GPU)" si de verdad se va a usar la GPU: en un PC sin
+        // encoder compatible la codificación cae a CPU.
+        let gpu = if self.use_gpu
+            && self.codec.gpu_available()
+            && crate::encoder::hw::family(encoder_for(self)) != HwFamily::Cpu
+        {
             crate::i18n::t("msg_gpu_suffix")
         } else {
             String::new()
@@ -203,90 +210,81 @@ fn rate_args(kbps: u32) -> Vec<String> {
     ]
 }
 
+/// Encoder real que se usará: el mejor de la GPU si está activada, o el de CPU.
+fn encoder_for(o: &Options) -> &'static str {
+    let candidates = match o.codec {
+        Codec::H264 => crate::encoder::hw::H264_CANDIDATES,
+        Codec::H265 => crate::encoder::hw::HEVC_CANDIDATES,
+        Codec::Av1 => crate::encoder::hw::AV1_CANDIDATES,
+        Codec::Vp9 => crate::encoder::hw::VP9_CANDIDATES,
+    };
+    if o.use_gpu {
+        crate::encoder::hw::best(candidates)
+    } else {
+        // Sin GPU se salta la detección: el último candidato es siempre el de CPU.
+        candidates[candidates.len() - 1]
+    }
+}
+
 fn video_args(o: &Options) -> Vec<String> {
     let mut a: Vec<String> = Vec::new();
-    match o.codec {
-        Codec::H264 => {
-            if o.use_gpu {
-                a.extend(strs(&[
-                    "-c:v",
-                    "h264_nvenc",
-                    "-preset",
-                    if o.slow { "p7" } else { "p5" },
-                    "-rc",
-                    "vbr",
-                ]));
-                a.extend(rate_args(o.video_kbps));
-            } else {
-                a.extend(strs(&[
-                    "-c:v",
-                    "libx264",
-                    "-preset",
-                    if o.slow { "slow" } else { "veryfast" },
-                ]));
-                a.extend(rate_args(o.video_kbps));
-            }
-        }
-        Codec::H265 => {
-            if o.use_gpu {
-                a.extend(strs(&[
-                    "-c:v",
-                    "hevc_nvenc",
-                    "-preset",
-                    if o.slow { "p7" } else { "p5" },
-                    "-rc",
-                    "vbr",
-                ]));
-                a.extend(rate_args(o.video_kbps));
-            } else {
-                a.extend(strs(&[
-                    "-c:v",
-                    "libx265",
-                    "-preset",
-                    if o.slow { "slow" } else { "veryfast" },
-                ]));
-                a.extend(rate_args(o.video_kbps));
-            }
-            if o.container == Container::Mp4 {
-                a.extend(strs(&["-tag:v", "hvc1"]));
-            }
-        }
-        Codec::Av1 => {
-            if o.use_gpu {
-                a.extend(strs(&[
-                    "-c:v",
-                    "av1_nvenc",
-                    "-preset",
-                    if o.slow { "p7" } else { "p5" },
-                    "-rc",
-                    "vbr",
-                ]));
-                a.extend(rate_args(o.video_kbps));
-            } else {
-                // libsvtav1 es mucho más lento que el encoder de NVIDIA, pero existe
-                // en cualquier máquina (por si no hay GPU).
-                a.extend(strs(&[
-                    "-c:v",
-                    "libsvtav1",
-                    "-preset",
-                    if o.slow { "4" } else { "8" },
-                ]));
-                a.extend(rate_args(o.video_kbps));
-            }
-        }
-        Codec::Vp9 => {
+    let enc = encoder_for(o);
+    a.extend(strs(&["-c:v", enc]));
+
+    match crate::encoder::hw::family(enc) {
+        HwFamily::Nvenc => {
             a.extend(strs(&[
-                "-c:v",
-                "libvpx-vp9",
-                "-row-mt",
-                "1",
-                "-deadline",
-                "good",
-                "-cpu-used",
-                if o.slow { "2" } else { "5" },
+                "-preset",
+                if o.slow { "p7" } else { "p5" },
+                "-rc",
+                "vbr",
             ]));
-            a.extend(rate_args(o.video_kbps));
         }
+        HwFamily::Amf => {
+            a.extend(strs(&[
+                "-quality",
+                if o.slow { "quality" } else { "speed" },
+                "-rc",
+                "vbr_peak",
+            ]));
+        }
+        HwFamily::Qsv => {
+            a.extend(strs(&[
+                "-preset",
+                if o.slow { "slow" } else { "veryfast" },
+            ]));
+        }
+        HwFamily::Cpu => match o.codec {
+            Codec::H264 | Codec::H265 => {
+                let preset = if o.slow { "slow" } else { "veryfast" };
+                a.extend(strs(&["-preset", preset]));
+            }
+            Codec::Av1 => {
+                // libsvtav1 es mucho más lento que el encoder de GPU, pero existe
+                // en cualquier máquina (por si no hay GPU compatible).
+                a.extend(strs(&["-preset", if o.slow { "4" } else { "8" }]));
+            }
+            Codec::Vp9 => {
+                a.extend(strs(&[
+                    "-row-mt",
+                    "1",
+                    "-deadline",
+                    "good",
+                    "-cpu-used",
+                    if o.slow { "2" } else { "5" },
+                ]));
+            }
+        },
+    }
+    if enc == "libsvtav1" {
+        // SVT-AV1 rechaza maxrate/bufsize en VBR; con -b:v elige su propio VBR.
+        a.extend(strs(&["-b:v", &format!("{}k", o.video_kbps.max(200))]));
+    } else {
+        a.extend(rate_args(o.video_kbps));
+    }
+
+    if o.codec == Codec::H265 && o.container == Container::Mp4 {
+        a.extend(strs(&["-tag:v", "hvc1"]));
     }
 
     // Escalado y fps opcionales, en un solo filtro.
