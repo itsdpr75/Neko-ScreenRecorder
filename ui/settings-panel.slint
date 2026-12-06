@@ -2,6 +2,7 @@
 
 import { CheckBox, ComboBox, LineEdit } from "std-widgets.slint";
 import { NekoButton, PanelHeader, SettingLabel, Tokens } from "common.slint";
+import { Tr } from "text_gen.slint";
 
 export component SettingsPanel inherits Rectangle {
     in-out property <int> s-fps-index: 3;
@@ -32,7 +33,10 @@ export component SettingsPanel inherits Rectangle {
     in property <string> s-region-detail: "";
     in-out property <int> s-window-index: -1;
     in property <[string]> window-list: [];
+    in-out property <[string]> language-list: [];
+    in-out property <int> s-language-index: 0;
 
+    callback language-changed(int);
     callback save-settings();
     callback close-settings();
     callback pick-region();
@@ -49,8 +53,18 @@ export component SettingsPanel inherits Rectangle {
         spacing: 6px;
 
         PanelHeader {
-            heading: "AJUSTES";
+            heading: Tr.settings_title;
             close => { root.close-settings(); }
+        }
+
+        // --- Idioma --------------------------------------------------------
+        VerticalLayout {
+            spacing: 3px;
+            SettingLabel { text: Tr.settings_language; }
+            ComboBox {
+                model: root.language-list;
+                current-index <=> root.s-language-index;
+            }
         }
 
         // --- Fuente de captura ------------------------------------------
@@ -59,16 +73,16 @@ export component SettingsPanel inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 3px;
-                SettingLabel { text: "FUENTE DE CAPTURA"; }
+                SettingLabel { text: Tr.settings_source; }
                 ComboBox {
-                    model: ["Pantalla completa", "Región de pantalla", "Ventana específica"];
+                    model: [Tr.source_full_opt, Tr.source_region_opt, Tr.source_window_opt];
                     current-index <=> root.s-source-index;
                 }
             }
             VerticalLayout {
                 width: 168px;
                 spacing: 3px;
-                SettingLabel { text: "ZONA"; }
+                SettingLabel { text: Tr.settings_zone; }
                 Rectangle {
                     height: 26px;
                     border-radius: 5px;
@@ -78,10 +92,10 @@ export component SettingsPanel inherits Rectangle {
                         width: parent.width - 16px;
                         height: parent.height;
                         text: root.s-source-index == 0
-                            ? "Monitor completo"
+                            ? Tr.zone_full
                             : root.s-source-index == 1
                             ? root.s-region-text
-                            : root.s-window-index >= 0 ? "Sigue a la ventana" : "Sin elegir";
+                            : root.s-window-index >= 0 ? Tr.zone_follow : Tr.zone_none;
                         color: Tokens.text-dim;
                         font-size: 11px;
                         vertical-alignment: center;
@@ -104,7 +118,7 @@ export component SettingsPanel inherits Rectangle {
             }
             NekoButton {
                 width: 130px;
-                label: root.s-has-region ? "Redefinir región" : "Elegir región";
+                label: root.s-has-region ? Tr.btn_repick_region : Tr.btn_pick_region;
                 icon: "region";
                 icon-outline: true;
                 icon-tint: Tokens.accent;
@@ -141,12 +155,12 @@ export component SettingsPanel inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 3px;
-                SettingLabel { text: "FPS"; }
+                SettingLabel { text: Tr.settings_fps; }
                 HorizontalLayout {
                     spacing: 6px;
                     ComboBox {
                         horizontal-stretch: 1;
-                        model: ["120", "90", "75", "60", "50", "45", "30", "25", "24", "20", "15", "12", "8", "Personalizado"];
+                        model: ["120", "90", "75", "60", "50", "45", "30", "25", "24", "20", "15", "12", "8", Tr.custom];
                         current-index <=> root.s-fps-index;
                     }
                     if root.s-fps-index == 13 : LineEdit {
@@ -159,13 +173,13 @@ export component SettingsPanel inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 3px;
-                SettingLabel { text: "RESOLUCIÓN"; }
+                SettingLabel { text: Tr.settings_resolution; }
                 HorizontalLayout {
                     spacing: 6px;
                     ComboBox {
                         horizontal-stretch: 1;
                         enabled: root.s-source-index == 0;
-                        model: ["3840x2160", "2560x1440", "1920x1080", "1600x900", "1280x720", "Personalizado"];
+                        model: ["3840x2160", "2560x1440", "1920x1080", "1600x900", "1280x720", Tr.custom];
                         current-index <=> root.s-res-index;
                     }
                     if root.s-res-index == 5 && root.s-source-index == 0 : LineEdit {
@@ -183,13 +197,13 @@ export component SettingsPanel inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 3px;
-                SettingLabel { text: "BITRATE"; }
+                SettingLabel { text: Tr.settings_bitrate; }
                 HorizontalLayout {
                     spacing: 6px;
                     ComboBox {
                         horizontal-stretch: 1;
                         enabled: !root.s-cq-enabled;
-                        model: ["Bajo (15 Mbps)", "Medio (25 Mbps)", "Alto (40 Mbps)", "Ultra (80 Mbps)", "Personalizado"];
+                        model: [Tr.bitrate_low, Tr.bitrate_med, Tr.bitrate_high, Tr.bitrate_ultra, Tr.custom];
                         current-index <=> root.s-bitrate-index;
                     }
                     if root.s-bitrate-index == 4 && !root.s-cq-enabled : LineEdit {
@@ -202,9 +216,9 @@ export component SettingsPanel inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 3px;
-                SettingLabel { text: "PRESET NVENC"; }
+                SettingLabel { text: Tr.settings_preset; }
                 ComboBox {
-                    model: ["p6 (rápido)", "p7 (calidad)"];
+                    model: [Tr.preset_fast, Tr.preset_quality];
                     current-index <=> root.s-preset-index;
                 }
             }
@@ -216,7 +230,7 @@ export component SettingsPanel inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 3px;
-                SettingLabel { text: "CÓDEC"; }
+                SettingLabel { text: Tr.settings_codec; }
                 ComboBox {
                     model: ["AV1 (av1_nvenc)", "H.264 (h264_nvenc)", "HEVC (hevc_nvenc)"];
                     current-index <=> root.s-codec-index;
@@ -225,7 +239,7 @@ export component SettingsPanel inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 3px;
-                SettingLabel { text: "CONTENEDOR"; }
+                SettingLabel { text: Tr.settings_container; }
                 ComboBox {
                     model: ["MKV", "MP4", "WebM"];
                     current-index <=> root.s-container-index;
@@ -237,7 +251,7 @@ export component SettingsPanel inherits Rectangle {
             spacing: 8px;
             CheckBox {
                 horizontal-stretch: 1;
-                text: "Calidad constante (CQ)";
+                text: Tr.settings_cq;
                 checked <=> root.s-cq-enabled;
             }
             if root.s-cq-enabled : LineEdit {
@@ -249,7 +263,7 @@ export component SettingsPanel inherits Rectangle {
 
         VerticalLayout {
             spacing: 3px;
-            SettingLabel { text: "CARPETA DE SALIDA"; }
+            SettingLabel { text: Tr.settings_output; }
             LineEdit {
                 text <=> root.s-output-dir;
                 placeholder-text: "%USERPROFILE%\\Videos\\NekoScreenRecorder";
@@ -257,7 +271,7 @@ export component SettingsPanel inherits Rectangle {
         }
 
         CheckBox {
-            text: "Grabar el puntero del ratón";
+            text: Tr.settings_cursor;
             checked <=> root.s-record-cursor;
         }
 
@@ -265,12 +279,12 @@ export component SettingsPanel inherits Rectangle {
             spacing: 8px;
             CheckBox {
                 horizontal-stretch: 1;
-                text: "Audio del escritorio";
+                text: Tr.settings_audio_desktop;
                 checked <=> root.s-audio-desktop;
             }
             CheckBox {
                 horizontal-stretch: 1;
-                text: "Micrófono";
+                text: Tr.settings_mic;
                 checked <=> root.s-audio-mic;
             }
         }
@@ -280,13 +294,13 @@ export component SettingsPanel inherits Rectangle {
                 horizontal-stretch: 1;
                 enabled: root.s-audio-desktop;
                 text <=> root.s-device-desktop;
-                placeholder-text: "Dispositivo (vacío = auto)";
+                placeholder-text: Tr.settings_device_auto;
             }
             LineEdit {
                 horizontal-stretch: 1;
                 enabled: root.s-audio-mic;
                 text <=> root.s-device-mic;
-                placeholder-text: "Micrófono (vacío = defecto)";
+                placeholder-text: Tr.settings_mic_default;
             }
         }
 
@@ -302,7 +316,7 @@ export component SettingsPanel inherits Rectangle {
             }
             CheckBox {
                 horizontal-stretch: 1;
-                text: "Color de acento de Windows";
+                text: Tr.settings_accent;
                 checked <=> root.s-system-accent;
             }
             LineEdit {
@@ -319,14 +333,14 @@ export component SettingsPanel inherits Rectangle {
             spacing: 8px;
             NekoButton {
                 horizontal-stretch: 1;
-                label: "Guardar ajustes";
+                label: Tr.btn_save;
                 primary: true;
                 accent: Tokens.accent;
                 btn-height: 40px;
                 clicked => { root.save-settings(); }
             }
             NekoButton {
-                label: "Cerrar";
+                label: Tr.btn_close;
                 width: 118px;
                 btn-height: 40px;
                 clicked => { root.close-settings(); }

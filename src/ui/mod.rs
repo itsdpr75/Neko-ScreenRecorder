@@ -13,7 +13,7 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Result};
-use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::capture::{Capturer, Target};
 use crate::config::{
@@ -22,6 +22,7 @@ use crate::config::{
 use crate::convert::{self, Audio, Container as ConvContainer, Conversion, Options};
 use crate::encoder::{self, Recorder};
 use crate::hotkeys::{self, Action, KeyCodes};
+use crate::i18n;
 use crate::library;
 use crate::window::{self, WindowInfo};
 use crate::{AppWindow, RecordingEntry, RegionOverlay};
@@ -69,6 +70,8 @@ struct AppState {
     conversions: RefCell<Vec<Conversion>>,
     /// Mensajes de conversiones ya terminadas, por ruta.
     conv_msgs: RefCell<HashMap<String, String>>,
+    /// ¿La última conversión de esa ruta terminó bien? (para el 100 % del panel).
+    conv_ok: RefCell<HashMap<String, bool>>,
     /// Vídeo cargado en el panel de conversión (None = panel cerrado).
     conv_target: RefCell<Option<ConvTarget>>,
     /// Reloj de la interfaz (200 ms). Con el overlay de región abierto se detiene:
@@ -85,9 +88,44 @@ impl AppState {
     }
 }
 
+/// Texto traducido (atajo local para no repetir `i18n::`).
+fn t(key: &str) -> String {
+    i18n::t(key)
+}
+
+/// Texto traducido con argumentos posicionales.
+fn tf(key: &str, args: &[&str]) -> String {
+    i18n::tf(key, args)
+}
+
+/// "Error: ..." en el idioma activo.
+fn err_status(msg: impl std::fmt::Display) -> String {
+    format!("{}: {msg}", t("err_prefix"))
+}
+
+/// Rellena el desplegable de idiomas: "Automático" + nombres nativos.
+fn refresh_language_list(ui: &AppWindow) {
+    let mut names: Vec<SharedString> = vec![t("lang_auto").into()];
+    names.extend(i18n::names().iter().map(|n| SharedString::from(*n)));
+    ui.set_language_list(ModelRc::new(VecModel::from(names)));
+}
+
 /// Lanza la aplicación con interfaz.
 pub fn run(cfg: Config) -> Result<()> {
     let ui = AppWindow::new()?;
+
+    // Idioma: el guardado en la configuración o, si está vacío, el de Windows.
+    if !cfg.language.is_empty() {
+        i18n::set_code(&cfg.language);
+    }
+    i18n::apply(&ui);
+    refresh_language_list(&ui);
+    let lang_index = if cfg.language.is_empty() {
+        0
+    } else {
+        i18n::position(&cfg.language).map(|i| i as i32 + 1).unwrap_or(0)
+    };
+    ui.set_s_language_index(lang_index);
 
     let (record_vk, pause_vk) = (
         hotkeys::vk_from_name(&cfg.hotkey_record).unwrap_or(0x78),
@@ -108,6 +146,7 @@ pub fn run(cfg: Config) -> Result<()> {
         scanning: Cell::new(false),
         conversions: RefCell::new(Vec::new()),
         conv_msgs: RefCell::new(HashMap::new()),
+        conv_ok: RefCell::new(HashMap::new()),
         conv_target: RefCell::new(None),
         timer: Rc::new(Timer::default()),
         ui_weak: ui.as_weak(),
@@ -122,11 +161,11 @@ pub fn run(cfg: Config) -> Result<()> {
     // Estado inicial de la interfaz.
     apply_config(&ui, &app.cfg.borrow());
     ui.set_state("idle".into());
-    ui.set_status("Listo para grabar".into());
+    ui.set_status(t("status_ready").into());
 
     // Aviso temprano si el FFmpeg en uso (junto al .exe o en el PATH) no trae NVENC.
     if let Err(e) = encoder::encoder_available("av1_nvenc") {
-        ui.set_status(format!("Error: {e}").into());
+        ui.set_status(err_status(e).into());
     }
 
     // --- Callbacks --------------------------------------------------------
@@ -272,7 +311,7 @@ pub fn run(cfg: Config) -> Result<()> {
                         .map(|t| t.path.to_string_lossy().to_string())
                         .unwrap_or_default();
                     cancel_conversion(&app, &ui, &path);
-                    ui.set_conv_status("Cancelando...".into());
+                    ui.set_conv_status(t("msg_conv_cancelling").into());
                 } else {
                     close_convert(&app, &ui);
                 }
@@ -295,6 +334,25 @@ pub fn run(cfg: Config) -> Result<()> {
         ui.on_conv_codec_changed(move |idx| {
             if let Some(ui) = weak.upgrade() {
                 sync_containers(&app, &ui, idx);
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        let weak = ui.as_weak();
+        ui.on_language_changed(move |idx| {
+            if let Some(ui) = weak.upgrade() {
+                if idx <= 0 {
+                    i18n::use_system();
+                } else {
+                    i18n::set_index(idx - 1);
+                }
+                i18n::apply(&ui);
+                refresh_language_list(&ui);
+                apply_config(&ui, &app.cfg.borrow());
+                ui.set_status(t("status_ready").into());
+                // Las tarjetas y el panel de conversión se regeneran con el nuevo idioma.
+                publish_library(&app, &ui, true);
             }
         });
     }
@@ -367,13 +425,7 @@ fn refresh(app: &Rc<AppState>, ui: &AppWindow) {
     if let Some((path, elapsed)) = stop_result {
         *app.stop_rx.borrow_mut() = None;
         ui.set_state("idle".into());
-        ui.set_status(
-            format!(
-                "Guardado en {path} · cerrado en {:.2} s",
-                elapsed.as_secs_f64()
-            )
-            .into(),
-        );
+        ui.set_status(tf("msg_saved", &[&path, &format!("{:.2}", elapsed.as_secs_f64())]).into());
         // La grabación nueva aparece en la biblioteca sin pulsar nada.
         if ui.get_library_open() {
             start_scan(app, ui);
@@ -388,7 +440,7 @@ fn refresh(app: &Rc<AppState>, ui: &AppWindow) {
                 let _ = rec.stop();
             }
             ui.set_state("idle".into());
-            ui.set_status(format!("Error: {err}").into());
+            ui.set_status(err_status(err).into());
             return;
         }
         ui.set_elapsed(format_hms(s.elapsed_ms).into());
@@ -396,9 +448,14 @@ fn refresh(app: &Rc<AppState>, ui: &AppWindow) {
         ui.set_fps_live(format!("{:.1} fps", s.frames as f64 / secs).into());
         ui.set_size_live(format!("{:.1} MB", s.size_bytes as f64 / 1_000_000.0).into());
         ui.set_stats(
-            format!(
-                "DXGI {} | codificados {} | descartados {} | cursor {}",
-                s.captured, s.frames, s.dropped, s.cursor
+            tf(
+                "stats_dxgi",
+                &[
+                    &s.captured.to_string(),
+                    &s.frames.to_string(),
+                    &s.dropped.to_string(),
+                    &s.cursor.to_string(),
+                ],
             )
             .into(),
         );
@@ -441,7 +498,9 @@ fn refresh(app: &Rc<AppState>, ui: &AppWindow) {
             .collect();
         let count = list.len();
         *app.library.borrow_mut() = list;
-        ui.set_rec_status(format!("{count} vídeo(s) en la carpeta").into());
+        let count_text = count.to_string();
+        ui.set_rec_count(tf("recordings_count", &[&count_text]).into());
+        ui.set_rec_status(tf("msg_library_count", &[&count_text]).into());
         publish_library(app, ui, true);
     }
 
@@ -503,7 +562,7 @@ fn open_region_overlay(app: &Rc<AppState>, ui: &AppWindow, then_record: bool) {
     let (vw, vh) = (phys_w as f32 / scale, phys_h as f32 / scale);
 
     let Ok(overlay) = RegionOverlay::new() else {
-        app.set_status(ui, "Error: no se pudo abrir el selector de región");
+        app.set_status(ui, err_status(t("err_region_overlay")));
         return;
     };
 
@@ -531,7 +590,7 @@ fn open_region_overlay(app: &Rc<AppState>, ui: &AppWindow, then_record: bool) {
             let width = (x2 - x1).round() as i32 & !1;
             let height = (y2 - y1).round() as i32 & !1;
             if width < 16 || height < 16 {
-                app.set_status(&ui, "Región demasiado pequeña (mínimo 16x16)");
+                app.set_status(&ui, tf("msg_region_small", &[]));
                 *app.overlay.borrow_mut() = None;
                 arm_timer(&app);
                 return;
@@ -547,7 +606,15 @@ fn open_region_overlay(app: &Rc<AppState>, ui: &AppWindow, then_record: bool) {
             apply_config(&ui, &app.cfg.borrow());
             app.set_status(
                 &ui,
-                format!("Región: {}x{} en ({}, {})", width, height, x1.round(), y1.round()),
+                tf(
+                    "msg_region_set",
+                    &[
+                        &width.to_string(),
+                        &height.to_string(),
+                        &x1.round().to_string(),
+                        &y1.round().to_string(),
+                    ],
+                ),
             );
             let then_record = app.overlay_then_record.get();
             if then_record {
@@ -566,23 +633,28 @@ fn open_region_overlay(app: &Rc<AppState>, ui: &AppWindow, then_record: bool) {
             *app.overlay.borrow_mut() = None;
             arm_timer(&app);
             if let Some(ui) = weak_main.upgrade() {
-                app.set_status(&ui, "Selección de región cancelada");
+                app.set_status(&ui, t("msg_region_cancelled"));
             }
         });
     }
 
     app.overlay_then_record.set(then_record);
     if overlay.show().is_err() {
-        app.set_status(ui, "Error: no se pudo mostrar el selector de región");
+        app.set_status(ui, err_status(t("err_region_show")));
         return;
     }
     // El tamaño ya es el bueno desde `show()`; solo se ancla en la esquina.
     overlay
         .window()
         .set_position(slint::PhysicalPosition::new(0, 0));
+    // Textos de la segunda ventana (no comparte el global T de la principal).
+    let title: SharedString = t("overlay_title").into();
+    overlay.set_window_title(title.clone());
+    overlay.set_hint_title(t("overlay_drag").into());
+    overlay.set_hint_help(t("overlay_help").into());
     // Segunda ventana del proceso: se fuerza por Win32 para que quede por encima de
     // cualquier otra aplicación (Slint no expone "always on top").
-    window::force_front("Elegir región");
+    window::force_front(&title);
     *app.overlay.borrow_mut() = Some(overlay);
 }
 
@@ -641,7 +713,7 @@ fn save_settings(app: &Rc<AppState>, ui: &AppWindow) {
                     next.window_handle = w.handle as i64;
                     next.window_title = w.title.clone();
                 }
-                None => bail!("Elige una ventana para grabar (pulsa el botón de refrescar)"),
+                None => bail!(t("err_choose_window")),
             }
         }
         next.validate()
@@ -655,12 +727,12 @@ fn save_settings(app: &Rc<AppState>, ui: &AppWindow) {
             *app.keys.lock().unwrap() = (rec_vk, pause_vk);
             ui.set_rec_folder(next.resolved_output_dir().display().to_string().into());
             *app.cfg.borrow_mut() = next;
-            app.set_status(ui, "Ajustes guardados");
+            app.set_status(ui, t("msg_settings_saved"));
         }
         Err(e) => {
             // Se restaura la interfaz a lo guardado para que no quede a medias.
             apply_config(ui, &app.cfg.borrow());
-            app.set_status(ui, format!("Error: {e:#}"));
+            app.set_status(ui, err_status(format!("{e:#}")));
         }
     }
 }
@@ -683,7 +755,7 @@ fn toggle_record(app: &Rc<AppState>, ui: &AppWindow) {
     // La ventana elegida pudo cerrarse desde que se guardó el ajuste.
     if cfg.capture_source == CaptureSource::Window {
         if let Err(e) = window::ensure_alive(cfg.window_handle, &cfg.window_title) {
-            app.set_status(ui, format!("Error: {e}"));
+            app.set_status(ui, err_status(e));
             return;
         }
     }
@@ -692,9 +764,9 @@ fn toggle_record(app: &Rc<AppState>, ui: &AppWindow) {
             let path = rec.output.display().to_string();
             *app.rec.borrow_mut() = Some(rec);
             ui.set_state("recording".into());
-            ui.set_status(format!("Grabando: {path}").into());
+            ui.set_status(tf("msg_recording", &[&path]).into());
         }
-        Err(e) => app.set_status(ui, format!("Error: {e:#}")),
+        Err(e) => app.set_status(ui, err_status(format!("{e:#}"))),
     }
 }
 
@@ -703,7 +775,7 @@ fn stop_record(app: &Rc<AppState>, ui: &AppWindow) {
         return;
     };
     ui.set_state("stopping".into());
-    ui.set_status("Cerrando archivo...".into());
+    ui.set_status(t("msg_closing").into());
 
     // El join del hilo de captura se hace fuera del hilo de la interfaz,
     // para que la ventana siga respondiendo incluso en el peor caso.
@@ -726,9 +798,9 @@ fn toggle_pause(app: &Rc<AppState>, ui: &AppWindow) {
     ui.set_state(if paused { "paused" } else { "recording" }.into());
     ui.set_status(
         if paused {
-            "Grabación en pausa"
+            t("msg_paused")
         } else {
-            "Grabando..."
+            t("msg_recording_short")
         }
         .into(),
     );
@@ -744,7 +816,7 @@ fn start_scan(app: &Rc<AppState>, ui: &AppWindow) {
         return;
     }
     app.scanning.set(true);
-    ui.set_rec_status("Leyendo la carpeta...".into());
+    ui.set_rec_status(t("msg_scanning").into());
     let dir = app.cfg.borrow().resolved_output_dir();
     let (tx, rx) = mpsc::channel();
     *app.scan_rx.borrow_mut() = Some(rx);
@@ -781,11 +853,11 @@ fn open_convert(app: &Rc<AppState>, ui: &AppWindow, path: &str) {
             )
         });
     let Some((input, name, summary, duration_ms, audio, bitrate)) = found else {
-        app.set_status(ui, "Error: no se encontró el archivo en la lista");
+        app.set_status(ui, err_status(t("err_conv_not_found")));
         return;
     };
     if duration_ms == 0 {
-        app.set_status(ui, "Error: el vídeo no reporta duración; no se puede convertir");
+        app.set_status(ui, err_status(t("err_conv_no_duration")));
         return;
     }
 
@@ -829,7 +901,7 @@ fn open_convert(app: &Rc<AppState>, ui: &AppWindow, path: &str) {
             ui.set_conv_running(true);
             ui.set_conv_progress(pct as i32);
             ui.set_conv_speed(format!("x{speed:.2}").into());
-            ui.set_conv_status("Convirtiendo...".into());
+            ui.set_conv_status(t("msg_conv_running").into());
         }
         None => {
             ui.set_conv_running(false);
@@ -868,19 +940,14 @@ fn start_convert(app: &Rc<AppState>, ui: &AppWindow) {
         return;
     };
     if app.conversions.borrow().iter().any(|c| c.input == target.path) {
-        ui.set_conv_status("Error: ese vídeo ya se está convirtiendo".into());
+        ui.set_conv_status(err_status(t("err_conv_in_progress")).into());
         return;
     }
 
     let container = ConvContainer::from_index(ui.get_conv_container_index());
     let codec = convert::Codec::from_index(ui.get_conv_codec_index());
     if !codec.containers().contains(&container) {
-        ui.set_conv_status(format!(
-            "Error: {} no admite {}",
-            container.label(),
-            codec.label()
-        )
-        .into());
+        ui.set_conv_status(err_status(tf("err_conv_container", &[container.label(), codec.label()])).into());
         return;
     }
 
@@ -939,15 +1006,18 @@ fn start_convert(app: &Rc<AppState>, ui: &AppWindow) {
                 .borrow_mut()
                 .remove(&target.path.to_string_lossy().to_string());
             let label = options.label();
+            app.conv_ok
+                .borrow_mut()
+                .remove(&target.path.to_string_lossy().to_string());
             app.conversions.borrow_mut().push(conv);
             ui.set_conv_running(true);
             ui.set_conv_progress(0);
             ui.set_conv_speed("".into());
-            ui.set_conv_status(format!("Convirtiendo a {label}{note}").into());
-            app.set_status(ui, format!("Convirtiendo a {label}..."));
+            ui.set_conv_status(tf("msg_conv_status", &[&label, &note]).into());
+            app.set_status(ui, tf("msg_conv_to", &[&label]));
             publish_library(app, ui, true);
         }
-        Err(e) => ui.set_conv_status(format!("Error: {e:#}").into()),
+        Err(e) => ui.set_conv_status(err_status(format!("{e:#}")).into()),
     }
 }
 
@@ -1027,7 +1097,7 @@ fn cancel_conversion(app: &Rc<AppState>, ui: &AppWindow, path: &str) {
             conv.cancel();
         }
     }
-    app.set_status(ui, "Conversión cancelada");
+    app.set_status(ui, t("msg_conv_cancelled"));
 }
 
 fn poll_conversions(app: &Rc<AppState>, ui: &AppWindow) {
@@ -1041,17 +1111,28 @@ fn poll_conversions(app: &Rc<AppState>, ui: &AppWindow) {
             let key = conv.input.to_string_lossy().to_string();
             match conv.state() {
                 convert::State::Running => {}
-                convert::State::Done(ms, out) => finished.push((
+                convert::State::Done(ms, out) => {
+                    app.conv_ok.borrow_mut().insert(key.clone(), true);
+                    finished.push((
                     i,
                     key,
-                    format!(
-                        "Listo ({:.1} s) → {}",
-                        ms as f64 / 1000.0,
-                        out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+                    tf(
+                        "msg_conv_done",
+                        &[
+                            &format!("{:.1}", ms as f64 / 1000.0),
+                            &out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                        ],
                     ),
-                )),
-                convert::State::Failed(err) => finished.push((i, key, format!("Error: {err}"))),
-                convert::State::Cancelled => finished.push((i, key, "Conversión cancelada".into())),
+                ))
+                }
+                convert::State::Failed(err) => {
+                    app.conv_ok.borrow_mut().insert(key.clone(), false);
+                    finished.push((i, key, err_status(err)))
+                }
+                convert::State::Cancelled => {
+                    app.conv_ok.borrow_mut().insert(key.clone(), false);
+                    finished.push((i, key, t("msg_conv_cancelled")))
+                }
             }
         }
     }
@@ -1108,7 +1189,7 @@ fn poll_conversions(app: &Rc<AppState>, ui: &AppWindow) {
                         ui.set_conv_running(false);
                         if let Some(msg) = app.conv_msgs.borrow().get(&key) {
                             ui.set_conv_status(msg.clone().into());
-                            if msg.starts_with("Listo") {
+                            if app.conv_ok.borrow().get(&key).copied().unwrap_or(false) {
                                 ui.set_conv_progress(100);
                             }
                         }
@@ -1179,28 +1260,34 @@ fn apply_config(ui: &AppWindow, cfg: &Config) {
         Some([x, y, w, h]) => {
             ui.set_s_has_region(true);
             ui.set_s_region_text(format!("{w}x{h}").into());
-            ui.set_s_region_detail(format!("{w}x{h} px en ({x}, {y})").into());
+            ui.set_s_region_detail(
+                tf(
+                    "msg_region_px",
+                    &[&w.to_string(), &h.to_string(), &x.to_string(), &y.to_string()],
+                )
+                .into(),
+            );
         }
         None => {
             ui.set_s_has_region(false);
-            ui.set_s_region_text("Sin región".into());
-            ui.set_s_region_detail("Todavía no hay una región elegida".into());
+            ui.set_s_region_text(t("msg_region_none").into());
+            ui.set_s_region_detail(t("msg_region_none_detail").into());
         }
     }
 
     // Etiqueta grande de la vista previa.
     ui.set_source_label(
         match cfg.capture_source {
-            CaptureSource::Full => "PANTALLA COMPLETA".to_string(),
+            CaptureSource::Full => t("source_full"),
             CaptureSource::Region => match cfg.region {
-                Some([_, _, w, h]) => format!("REGIÓN {w}x{h}"),
-                None => "REGIÓN".to_string(),
+                Some([_, _, w, h]) => tf("source_region_size", &[&w.to_string(), &h.to_string()]),
+                None => t("source_region"),
             },
             CaptureSource::Window => {
                 if cfg.window_title.is_empty() {
-                    "VENTANA".to_string()
+                    t("source_window")
                 } else {
-                    format!("VENTANA {}", cfg.window_title.to_uppercase())
+                    tf("source_window_title", &[&cfg.window_title.to_uppercase()])
                 }
             }
         }
@@ -1208,9 +1295,9 @@ fn apply_config(ui: &AppWindow, cfg: &Config) {
     );
 
     ui.set_hotkey_hint(
-        format!(
-            "{} Grabar/Detener · {} Pausa",
-            cfg.hotkey_record, cfg.hotkey_pause
+        tf(
+            "hotkey_hint",
+            &[&cfg.hotkey_record, &cfg.hotkey_pause],
         )
         .into(),
     );
@@ -1234,7 +1321,7 @@ fn fill_config(cfg: &mut Config, ui: &AppWindow) -> Result<()> {
         fps_custom
             .trim()
             .parse::<u32>()
-            .map_err(|_| anyhow!("FPS personalizados inválidos: '{}'", fps_custom))?
+            .map_err(|_| anyhow!(tf("err_fps", &[&fps_custom])))?
     };
 
     // Resolución
@@ -1245,13 +1332,10 @@ fn fill_config(cfg: &mut Config, ui: &AppWindow) -> Result<()> {
     } else {
         let raw = res_custom.trim().to_lowercase().replace(' ', "");
         let (w, h) = raw.split_once('x').ok_or_else(|| {
-            anyhow!(
-                "Resolución personalizada inválida: '{}' (usa ANCHOxALTO)",
-                res_custom
-            )
+            anyhow!(tf("err_res", &[&res_custom]))
         })?;
-        cfg.width = w.parse().map_err(|_| anyhow!("Ancho inválido: '{w}'"))?;
-        cfg.height = h.parse().map_err(|_| anyhow!("Alto inválido: '{h}'"))?;
+        cfg.width = w.parse().map_err(|_| anyhow!(tf("err_width", &[w])))?;
+        cfg.height = h.parse().map_err(|_| anyhow!(tf("err_height", &[h])))?;
     }
 
     // Bitrate / calidad
@@ -1261,13 +1345,13 @@ fn fill_config(cfg: &mut Config, ui: &AppWindow) -> Result<()> {
         cfg.bitrate_mbps = br_custom
             .trim()
             .parse::<u32>()
-            .map_err(|_| anyhow!("Bitrate personalizado inválido: '{}'", br_custom))?;
+            .map_err(|_| anyhow!(tf("err_bitrate", &[&br_custom])))?;
     }
     cfg.rate_mode = if ui.get_s_cq_enabled() {
         cfg.cq = cq_value
             .trim()
             .parse::<u32>()
-            .map_err(|_| anyhow!("Valor CQ inválido: '{}'", cq_value))?;
+            .map_err(|_| anyhow!(tf("err_cq", &[&cq_value])))?;
         RateMode::Cq
     } else {
         RateMode::Bitrate
@@ -1302,10 +1386,21 @@ fn fill_config(cfg: &mut Config, ui: &AppWindow) -> Result<()> {
     let hk1 = ui.get_s_hotkey_record().trim().to_uppercase();
     let hk2 = ui.get_s_hotkey_pause().trim().to_uppercase();
     if hk1.is_empty() || hk2.is_empty() {
-        bail!("Los atajos no pueden quedar vacíos");
+        bail!(t("err_hotkeys"));
     }
     cfg.hotkey_record = hk1;
     cfg.hotkey_pause = hk2;
+
+    // Idioma: índice 0 = automático (idioma de Windows).
+    let lang = ui.get_s_language_index();
+    cfg.language = if lang <= 0 {
+        String::new()
+    } else {
+        i18n::LOCALES
+            .get((lang - 1) as usize)
+            .map(|l| l.code.to_string())
+            .unwrap_or_default()
+    };
 
     Ok(())
 }

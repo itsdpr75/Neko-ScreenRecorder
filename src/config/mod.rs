@@ -176,6 +176,7 @@ impl Default for Config {
             region: None,
             window_handle: 0,
             window_title: String::new(),
+            language: String::new(),
         }
     }
 }
@@ -212,6 +213,8 @@ pub struct Config {
     pub window_handle: i64,
     /// Título de la ventana, para mostrarlo en la interfaz y validarlo al arrancar.
     pub window_title: String,
+    /// Idioma de la interfaz (`es`, `pt`, `zh-hans`...). Vacío = idioma de Windows.
+    pub language: String,
 }
 
 impl Config {
@@ -256,52 +259,53 @@ impl Config {
     /// Comprueba que la combinación de ajustes sea válida.
     pub fn validate(&self) -> Result<()> {
         if self.fps < 1 || self.fps > 240 {
-            bail!("Los FPS deben estar entre 1 y 240 (valor actual: {})", self.fps);
+            bail!(crate::i18n::tf("err_fps_range", &[&self.fps.to_string()]));
         }
         if self.width < 16 || self.height < 16 || self.width > 7680 || self.height > 4320 {
-            bail!(
-                "Resolución fuera de rango: {}x{} (máximo 7680x4320)",
-                self.width,
-                self.height
-            );
+            bail!(crate::i18n::tf(
+                "err_res_range",
+                &[&self.width.to_string(), &self.height.to_string()]
+            ));
         }
         if self.width % 2 != 0 || self.height % 2 != 0 {
-            bail!(
-                "La resolución debe ser par en ambos ejes (NV12 requiere dimensiones pares): {}x{}",
-                self.width,
-                self.height
-            );
+            bail!(crate::i18n::tf(
+                "err_res_even",
+                &[&self.width.to_string(), &self.height.to_string()]
+            ));
         }
         if self.rate_mode == RateMode::Bitrate && (self.bitrate_mbps < 1 || self.bitrate_mbps > 200)
         {
-            bail!("El bitrate debe estar entre 1 y 200 Mbps");
+            bail!(crate::i18n::t("err_bitrate_range"));
         }
         if self.rate_mode == RateMode::Cq && (self.cq < 1 || self.cq > 51) {
-            bail!("El valor CQ debe estar entre 1 y 51");
+            bail!(crate::i18n::t("err_cq_range"));
         }
         if self.capture_source == CaptureSource::Region {
             match self.region {
-                None => bail!("Selecciona un área de la pantalla (botón \"Elegir región\")"),
+                None => bail!(crate::i18n::t("err_region_missing")),
                 Some([_, _, w, h]) if w < 16 || h < 16 => {
-                    bail!("La región es demasiado pequeña: {w}x{h} (mínimo 16x16)")
+                    bail!(crate::i18n::tf(
+                        "err_region_small",
+                        &[&w.to_string(), &h.to_string()]
+                    ))
                 }
                 Some(_) => {}
             }
         }
         if self.capture_source == CaptureSource::Window && self.window_handle == 0 {
-            bail!("Selecciona una ventana para grabar");
+            bail!(crate::i18n::t("err_window_missing"));
         }
         if self.preset != "p6" && self.preset != "p7" {
             bail!("Preset NVENC no válido: {} (usa p6 o p7)", self.preset);
         }
         if self.container == Container::Webm && self.codec == Codec::H264 {
-            bail!("WebM no admite H.264. Elige AV1 o HEVC, o usa MKV/MP4");
+            bail!(crate::i18n::t("err_webm_h264"));
         }
         if crate::hotkeys::vk_from_name(&self.hotkey_record).is_none() {
-            bail!("Atajo no válido: '{}' (usa F1-F24, A-Z o 0-9)", self.hotkey_record);
+            bail!(crate::i18n::tf("err_hotkey_invalid", &[&self.hotkey_record]));
         }
         if crate::hotkeys::vk_from_name(&self.hotkey_pause).is_none() {
-            bail!("Atajo no válido: '{}' (usa F1-F24, A-Z o 0-9)", self.hotkey_pause);
+            bail!(crate::i18n::tf("err_hotkey_invalid", &[&self.hotkey_pause]));
         }
         Ok(())
     }

@@ -192,10 +192,7 @@ pub fn probe_audio(cfg: &Config) -> AudioSelection {
             ],
         ) {
             Some(name) => sel.desktop = Some(name),
-            None => sel.notes.push(
-                "No se encontró \"Stereo Mix\" para el audio del escritorio: se graba sin él."
-                    .into(),
-            ),
+            None => sel.notes.push(crate::i18n::t("msg_no_stereo")),
         }
     }
 
@@ -207,9 +204,7 @@ pub fn probe_audio(cfg: &Config) -> AudioSelection {
                     sel.mic = Some(name)
                 }
             }
-            None => sel
-                .notes
-                .push("No se encontró micrófono: se graba sin él.".into()),
+            None => sel.notes.push(crate::i18n::t("msg_no_mic")),
         }
     }
 
@@ -443,7 +438,7 @@ impl Recorder {
         let worker = thread::Builder::new()
             .name("neko-capture".into())
             .spawn(move || worker_main(worker_cfg, worker_out, worker_shared))
-            .context("No se pudo crear el hilo de captura")?;
+            .context(crate::i18n::t("err_capture_thread"))?;
 
         Ok(Recorder {
             shared,
@@ -672,7 +667,7 @@ fn worker_main(cfg: Config, out: PathBuf, shared: Arc<Shared>) {
                 WindowState::Minimized if !auto_paused => {
                     auto_paused = true;
                     shared.phase.store(PHASE_PAUSED, Ordering::SeqCst);
-                    shared.set_note("La ventana se minimizó: grabación en pausa");
+                    shared.set_note(crate::i18n::t("msg_window_minimized"));
                     shared.push_log("Ventana minimizada: pausa automática.".into());
                 }
                 WindowState::Alive if auto_paused => {
@@ -682,7 +677,7 @@ fn worker_main(cfg: Config, out: PathBuf, shared: Arc<Shared>) {
                     shared.push_log("Ventana restaurada: se reanuda la grabación.".into());
                 }
                 WindowState::Gone => {
-                    shared.set_note("La ventana se cerró: grabación detenida");
+                    shared.set_note(crate::i18n::t("msg_window_closed"));
                     shared.push_log("La ventana seguida se cerró: se cierra el archivo.".into());
                     break;
                 }
@@ -880,11 +875,16 @@ pub fn encoder_available(encoder: &str) -> Result<()> {
         .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW)
         .output()
-        .map_err(|e| anyhow!("No se pudo ejecutar ffmpeg ({}): {e}", ffmpeg::hint()))?;
+        .map_err(|e| {
+            anyhow!(
+                "{}",
+                crate::i18n::tf("err_ffmpeg_exec", &[&ffmpeg::hint(), &e.to_string()])
+            )
+        })?;
     let text = String::from_utf8_lossy(&out.stdout).to_string()
         + &String::from_utf8_lossy(&out.stderr);
     if text.contains("Unknown encoder") || text.contains("Codec not found") {
-        bail!("El FFmpeg instalado no trae '{encoder}' (¿build sin NVENC?)");
+        bail!(crate::i18n::tf("err_ffmpeg_nvenc", &[encoder]));
     }
     Ok(())
 }

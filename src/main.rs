@@ -10,6 +10,7 @@ mod convert;
 mod encoder;
 mod ffmpeg;
 mod hotkeys;
+mod i18n;
 mod library;
 mod ui;
 mod window;
@@ -49,6 +50,7 @@ fn main() -> Result<()> {
             print_help();
             Ok(())
         }
+        Some("--i18n-check") => check_i18n(),
         Some(other) => {
             eprintln!("Argumento desconocido: {other}");
             print_help();
@@ -59,6 +61,22 @@ fn main() -> Result<()> {
             ui::run(cfg)
         }
     }
+}
+
+/// Comprueba que todos los idiomas tengan todas las claves (diagnóstico interno).
+fn check_i18n() -> Result<()> {
+    let total = i18n::keys().count();
+    println!("Idiomas: {} · claves: {total}", i18n::LOCALES.len());
+    let missing = i18n::missing_keys();
+    for (code, keys) in &missing {
+        println!("  {code}: faltan {} -> {}", keys.len(), keys.join(", "));
+    }
+    if missing.is_empty() {
+        println!("Todas las claves están traducidas.");
+    } else {
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 fn print_help() {

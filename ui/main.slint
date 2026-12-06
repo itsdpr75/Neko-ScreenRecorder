@@ -13,9 +13,13 @@ import { SettingsPanel } from "settings-panel.slint";
 import { RecordingsPanel } from "recordings-panel.slint";
 import { ConvertPanel } from "convert-panel.slint";
 import { RecordingEntry } from "cards.slint";
+import { Tr } from "text_gen.slint";
+// Reexportado para que Slint exponga el global a Rust (`crate::Tr`).
+export { Tr }
 
 export component AppWindow inherits Window {
-    title: "Neko ScreenRecorder";
+    title: Tr.app_title;
+    icon: @image-url("assets/neko-icon.png");
     // Compacta en modo normal; crece hacia la derecha según el panel abierto.
     width: root.settings-open
         ? 862px
@@ -38,13 +42,15 @@ export component AppWindow inherits Window {
     in-out property <string> elapsed: "00:00:00";
     in-out property <string> fps-live: "0.0 fps";
     in-out property <string> size-live: "0.0 MB";
-    in-out property <string> status: "Listo para grabar";
+    in-out property <string> status: "";
     in-out property <string> stats: "";
-    in-out property <string> hotkey-hint: "F9 Grabar/Detener · F10 Pausa";
-    in-out property <string> source-label: "PANTALLA COMPLETA";
+    in-out property <string> hotkey-hint: "";
+    in-out property <string> source-label: "";
     in-out property <bool> settings-open: false;
     in-out property <bool> library-open: false;
     in-out property <bool> blink: false;
+    in-out property <[string]> language-list: [];
+    in-out property <int> s-language-index: 0;
 
     // --- Ajustes (los lee y escribe Rust) -------------------------------
     in-out property <int> s-fps-index: 3;
@@ -79,6 +85,7 @@ export component AppWindow inherits Window {
     in-out property <[RecordingEntry]> recordings: [];
     in-out property <string> rec-folder: "";
     in-out property <string> rec-status: "";
+    in-out property <string> rec-count: "";
 
     // --- Conversor -------------------------------------------------------
     in-out property <bool> convert-open: false;
@@ -120,6 +127,7 @@ export component AppWindow inherits Window {
     callback conv-cancel();
     callback conv-close();
     callback conv-codec-changed(int);
+    callback language-changed(int);
 
     // Piloto parpadeante mientras se graba.
     Timer {
@@ -161,10 +169,10 @@ export component AppWindow inherits Window {
                 Rectangle { horizontal-stretch: 1; }
                 Text {
                     text: root.state == "recording"
-                        ? "GRABANDO"
+                        ? Tr.state_recording
                         : root.state == "paused"
-                        ? "PAUSA"
-                        : root.state == "stopping" ? "CERRANDO" : "INACTIVO";
+                        ? Tr.state_paused
+                        : root.state == "stopping" ? Tr.state_stopping : Tr.state_idle;
                     color: root.state == "recording"
                         ? #ff6b6b
                         : (root.state == "paused" ? Tokens.warn : #6d7484);
@@ -228,6 +236,9 @@ export component AppWindow inherits Window {
             s-region-detail: root.s-region-detail;
             s-has-region: root.s-has-region;
             window-list: root.window-list;
+            language-list: root.language-list;
+            s-language-index <=> root.s-language-index;
+            language-changed(i) => { root.language-changed(i); }
             save-settings => { root.save-settings(); }
             close-settings => { root.close-settings(); }
             pick-region => { root.pick-region(); }
@@ -239,6 +250,7 @@ export component AppWindow inherits Window {
             entries: root.recordings;
             folder: root.rec-folder;
             panel-status: root.rec-status;
+            entries-label: root.rec-count;
             refresh => { root.recordings-refresh(); }
             close-recordings => { root.close-recordings(); }
             play(p) => { root.rec-play(p); }
@@ -282,7 +294,14 @@ export component AppWindow inherits Window {
 // todo menos la selección y devuelve el rectángulo en coordenadas LÓGICAS; Rust las
 // convierte a píxeles físicos multiplicando por `scale-factor` (el DPI).
 export component RegionOverlay inherits Window {
-    title: "Elegir región";
+    // El título lo fija Rust al abrir la ventana (no comparte el global Tr).
+    in property <string> window-title: "Elegir región";
+    title: root.window-title;
+    icon: @image-url("assets/neko-icon.png");
+    // Textos traducidos que Rust pasa al abrir el overlay (es otra ventana, así que
+    // no comparte el global T de la ventana principal).
+    in property <string> hint-title: "Arrastra para elegir la región que se graba";
+    in property <string> hint-help: "Suelta el botón para aceptar · Enter acepta · Esc cancela";
     // Sin marco y con el tamaño EXACTO de la pantalla, calculado en Rust a partir del
     // monitor real. No se usa `set-fullscreen` después de mostrar: la ventana crecía
     // por fuera de Slint, el contenido se quedaba en su tamaño declarado (1280x720) y
@@ -420,14 +439,14 @@ export component RegionOverlay inherits Window {
             padding: 8px;
             spacing: 2px;
             Text {
-                text: "Arrastra para elegir la región que se graba";
+                text: root.hint-title;
                 color: Tokens.text;
                 font-size: 13px;
                 font-weight: 700;
                 horizontal-alignment: center;
             }
             Text {
-                text: "Suelta el botón para aceptar · Enter acepta · Esc cancela";
+                text: root.hint-help;
                 color: #8a91a2;
                 font-size: 10px;
                 horizontal-alignment: center;

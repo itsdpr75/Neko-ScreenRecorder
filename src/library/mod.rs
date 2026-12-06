@@ -229,16 +229,28 @@ pub fn probe(path: &Path) -> Result<Meta> {
         .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW)
         .output()
-        .map_err(|e| anyhow!("No se pudo ejecutar ffprobe ({}): {e}", crate::ffmpeg::hint()))?;
+        .map_err(|e| {
+            anyhow!(
+                "{}",
+                crate::i18n::tf(
+                    "err_ffprobe_run",
+                    &[&crate::i18n::t("ffmpeg_hint"), &e.to_string()]
+                )
+            )
+        })?;
 
     if !output.status.success() {
         return Err(anyhow!(
-            "ffprobe falló: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+            "{}",
+            crate::i18n::tf(
+                "err_ffprobe_fail",
+                &[String::from_utf8_lossy(&output.stderr).trim()]
+            )
         ));
     }
     let json: serde_json::Value =
-        serde_json::from_slice(&output.stdout).context("ffprobe no devolvió JSON válido")?;
+        serde_json::from_slice(&output.stdout)
+            .with_context(|| crate::i18n::t("err_ffprobe_json"))?;
 
     let mut meta = Meta {
         size_bytes: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
@@ -398,7 +410,7 @@ pub fn reveal(path: &Path) -> Result<()> {
     let mut cmd = Command::new("explorer.exe");
     cmd.arg(format!("/select,{}", path.display()));
     // explorer devuelve 1 incluso cuando funciona: no se comprueba el estado.
-    cmd.spawn().context("No se pudo abrir el Explorador")?;
+    cmd.spawn().with_context(|| crate::i18n::t("err_explorer"))?;
     Ok(())
 }
 
@@ -422,8 +434,8 @@ fn shell_open(path: &Path) -> Result<()> {
     // ShellExecuteW devuelve un valor > 32 si tuvo éxito.
     if result.0 as isize <= 32 {
         return Err(anyhow!(
-            "No hay programa asociado para abrir {}",
-            path.display()
+            "{}",
+            crate::i18n::tf("err_no_player", &[&path.display().to_string()])
         ));
     }
     Ok(())

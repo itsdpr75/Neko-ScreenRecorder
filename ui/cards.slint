@@ -1,6 +1,7 @@
 // Tarjeta de una grabación dentro del panel "Grabaciones".
 
 import { Icon, NekoButton, Tokens } from "common.slint";
+import { Tr } from "text_gen.slint";
 
 // Datos que Rust manda para cada tarjeta. El estado de conversión vive aquí (no en
 // la tarjeta) para que sobreviva al refresco del modelo.
@@ -116,7 +117,7 @@ export component RecordingCard inherits Rectangle {
                     }
                     NekoButton {
                         width: 78px;
-                        label: "Cancelar";
+                        label: Tr.btn_cancel;
                         btn-height: 22px;
                         btn-font-size: 10px;
                         clicked => { root.cancel-convert(root.entry.path); }
@@ -128,7 +129,7 @@ export component RecordingCard inherits Rectangle {
                 spacing: 5px;
                 NekoButton {
                     width: 86px;
-                    label: "Reproducir";
+                    label: Tr.btn_play;
                     icon: "play";
                     btn-height: 24px;
                     btn-font-size: 10px;
@@ -136,7 +137,7 @@ export component RecordingCard inherits Rectangle {
                 }
                 NekoButton {
                     width: 74px;
-                    label: "Carpeta";
+                    label: Tr.btn_folder;
                     icon: "folder";
                     icon-outline: true;
                     icon-tint: Tokens.text-dim;
@@ -146,7 +147,7 @@ export component RecordingCard inherits Rectangle {
                 }
                 NekoButton {
                     width: 94px;
-                    label: "Convertir";
+                    label: Tr.btn_convert;
                     icon: "convert";
                     icon-outline: true;
                     icon-tint: Tokens.accent;

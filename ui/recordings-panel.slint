@@ -3,11 +3,14 @@
 import { ScrollView } from "std-widgets.slint";
 import { Icon, NekoButton, PanelHeader, Tokens } from "common.slint";
 import { RecordingCard, RecordingEntry } from "cards.slint";
+import { Tr } from "text_gen.slint";
 
 export component RecordingsPanel inherits Rectangle {
     in property <[RecordingEntry]> entries: [];
     in property <string> folder: "";
     in property <string> panel-status: "";
+    // "12 vídeos" ya formateado en Rust: cada idioma coloca el número donde toca.
+    in property <string> entries-label: "";
 
     callback refresh();
     callback close-recordings();
@@ -27,8 +30,8 @@ export component RecordingsPanel inherits Rectangle {
         spacing: 8px;
 
         PanelHeader {
-            heading: "GRABACIONES";
-            subtitle: root.entries.length + " vídeo(s)";
+            heading: Tr.recordings_title;
+            subtitle: root.entries-label;
             show-refresh: true;
             refresh => { root.refresh(); }
             close => { root.close-recordings(); }
@@ -66,21 +69,21 @@ export component RecordingsPanel inherits Rectangle {
                     }
                 }
                 Text {
-                    text: "Aún no hay grabaciones";
+                    text: Tr.recordings_empty;
                     color: Tokens.text-dim;
                     font-size: 13px;
                     font-weight: 700;
                     horizontal-alignment: center;
                 }
                 Text {
-                    text: "Graba algo con el botón Grabar y aparecerá aquí.";
+                    text: Tr.recordings_empty_hint;
                     color: Tokens.text-mute;
                     font-size: 10px;
                     horizontal-alignment: center;
                 }
                 NekoButton {
                     width: 128px;
-                    label: "Actualizar";
+                    label: Tr.btn_update;
                     icon: "refresh";
                     icon-outline: true;
                     icon-tint: Tokens.accent;

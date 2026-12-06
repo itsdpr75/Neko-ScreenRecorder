@@ -6,6 +6,7 @@
 
 import { CheckBox, ComboBox, ScrollView, Slider } from "std-widgets.slint";
 import { Icon, NekoButton, PanelHeader, SettingLabel, Tokens } from "common.slint";
+import { Tr } from "text_gen.slint";
 
 export component ConvertPanel inherits Rectangle {
     in property <string> file-name: "";
@@ -45,7 +46,7 @@ export component ConvertPanel inherits Rectangle {
         spacing: 7px;
 
         PanelHeader {
-            heading: "CONVERTIR";
+            heading: Tr.convert_title;
             subtitle: root.file-meta;
             close => { root.close(); }
         }
@@ -69,7 +70,7 @@ export component ConvertPanel inherits Rectangle {
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 3px;
-                        SettingLabel { text: "CONTENEDOR"; }
+                        SettingLabel { text: Tr.settings_container; }
                         ComboBox {
                             model: root.containers;
                             current-index <=> root.container-index;
@@ -78,7 +79,7 @@ export component ConvertPanel inherits Rectangle {
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 3px;
-                        SettingLabel { text: "CÓDEC"; }
+                        SettingLabel { text: Tr.settings_codec; }
                         ComboBox {
                             model: root.codecs;
                             current-index: root.codec-index;
@@ -100,20 +101,20 @@ export component ConvertPanel inherits Rectangle {
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 3px;
-                        SettingLabel { text: "PRESET"; }
+                        SettingLabel { text: Tr.convert_preset_label; }
                         ComboBox {
-                            model: ["Lento (mejor calidad)", "Rápido"];
+                            model: [Tr.convert_preset_slow, Tr.convert_preset_fast];
                             current-index <=> root.preset-index;
                         }
                     }
                     CheckBox {
-                        text: "Usar GPU";
+                        text: Tr.convert_use_gpu;
                         checked <=> root.use-gpu;
                         enabled: root.gpu-possible;
                     }
                 }
                 if !root.gpu-possible : Text {
-                    text: "VP9 no tiene encoder en GPU: se hace en CPU.";
+                    text: Tr.convert_gpu_note;
                     color: Tokens.text-mute;
                     font-size: 9px;
                     wrap: word-wrap;
@@ -130,7 +131,7 @@ export component ConvertPanel inherits Rectangle {
                         padding-right: 8px;
                         spacing: 6px;
                         Text {
-                            text: "AVANZADO";
+                            text: Tr.convert_advanced;
                             color: Tokens.text-dim;
                             font-size: 10px;
                             font-weight: 700;
@@ -165,18 +166,18 @@ export component ConvertPanel inherits Rectangle {
                         VerticalLayout {
                             horizontal-stretch: 1;
                             spacing: 3px;
-                            SettingLabel { text: "RESOLUCIÓN"; }
+                            SettingLabel { text: Tr.settings_resolution; }
                             ComboBox {
-                                model: ["Original", "2160p", "1440p", "1080p", "720p", "480p"];
+                                model: [Tr.convert_original, "2160p", "1440p", "1080p", "720p", "480p"];
                                 current-index <=> root.res-index;
                             }
                         }
                         VerticalLayout {
                             horizontal-stretch: 1;
                             spacing: 3px;
-                            SettingLabel { text: "FPS"; }
+                            SettingLabel { text: Tr.settings_fps; }
                             ComboBox {
-                                model: ["Original", "60", "30", "24"];
+                                model: [Tr.convert_original, "60", "30", "24"];
                                 current-index <=> root.fps-index;
                             }
                         }
@@ -184,7 +185,7 @@ export component ConvertPanel inherits Rectangle {
 
                     HorizontalLayout {
                         Text {
-                            text: "BITRATE DE VÍDEO";
+                            text: Tr.convert_video_bitrate;
                             color: #99a1b2;
                             font-size: 10px;
                             font-weight: 700;
@@ -210,16 +211,16 @@ export component ConvertPanel inherits Rectangle {
 
                     VerticalLayout {
                         spacing: 3px;
-                        SettingLabel { text: "CÓDEC DE AUDIO"; }
+                        SettingLabel { text: Tr.convert_audio_codec; }
                         ComboBox {
-                            model: ["Copiar (sin recodificar)", "AAC", "Opus", "MP3", "Sin audio"];
+                            model: [Tr.convert_audio_copy, "AAC", "Opus", "MP3", Tr.convert_audio_none];
                             current-index <=> root.audio-index;
                         }
                     }
 
                     HorizontalLayout {
                         Text {
-                            text: "BITRATE DE AUDIO";
+                            text: Tr.convert_audio_bitrate;
                             color: #99a1b2;
                             font-size: 10px;
                             font-weight: 700;
@@ -279,7 +280,7 @@ export component ConvertPanel inherits Rectangle {
         Text {
             text: root.status;
             visible: root.status != "";
-            color: root.status.starts-with("Error") ? #ff8080 : Tokens.text-mute;
+            color: root.status.starts-with(Tr.err_prefix) ? #ff8080 : Tokens.text-mute;
             font-size: 9px;
             wrap: word-wrap;
             max-height: 34px;
@@ -290,7 +291,7 @@ export component ConvertPanel inherits Rectangle {
             spacing: 8px;
             NekoButton {
                 horizontal-stretch: 1;
-                label: root.running ? "Convirtiendo…" : "Convertir";
+                label: root.running ? Tr.btn_converting : Tr.btn_convert;
                 icon: "convert";
                 icon-outline: true;
                 icon-tint: root.running ? #565c69 : Tokens.accent;
@@ -302,7 +303,7 @@ export component ConvertPanel inherits Rectangle {
             }
             NekoButton {
                 width: 108px;
-                label: root.running ? "Cancelar" : "Cerrar";
+                label: root.running ? Tr.btn_cancel : Tr.btn_close;
                 btn-height: 38px;
                 clicked => { root.cancel(); }
             }

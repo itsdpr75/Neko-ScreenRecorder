@@ -168,15 +168,16 @@ impl Options {
 
     /// "MP4 · H.264" para los mensajes de estado.
     pub fn label(&self) -> String {
+        let gpu = if self.use_gpu && self.codec.gpu_available() {
+            crate::i18n::t("msg_gpu_suffix")
+        } else {
+            String::new()
+        };
         format!(
             "{} · {}{}",
             self.container.label(),
             self.codec.label(),
-            if self.use_gpu && self.codec.gpu_available() {
-                " (GPU)"
-            } else {
-                ""
-            }
+            gpu
         )
     }
 }
@@ -443,7 +444,7 @@ pub fn start(
         .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
-        .with_context(|| "No se pudo ejecutar ffmpeg para convertir")?;
+        .with_context(|| crate::i18n::t("err_ffmpeg_run"))?;
 
     let progress = Arc::new(AtomicU8::new(0));
     let speed = Arc::new(Mutex::new(0.0f32));
@@ -530,12 +531,12 @@ pub fn start(
                         let err = stderr_text.lock().unwrap().trim().to_string();
                         let _ = std::fs::remove_file(&output_clone);
                         *st = State::Failed(if err.is_empty() {
-                            format!("FFmpeg terminó con {s}")
+                            crate::i18n::tf("err_ffmpeg_exit", &[&s.to_string()])
                         } else {
                             err.lines().last().unwrap_or(&err).to_string()
                         });
                     }
-                    None => *st = State::Failed("No se pudo esperar a FFmpeg".into()),
+                    None => *st = State::Failed(crate::i18n::t("err_ffmpeg_wait")),
                 }
             })?;
     }

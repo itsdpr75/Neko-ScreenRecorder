@@ -1,0 +1,6 @@
+// Recursos del ejecutable: icono de la ventana, la barra de tareas, Alt+Tab,
+// el Explorador y los accesos directos.
+//
+// Se compila con windres (MinGW) desde build.rs; la ruta del .ico es relativa a
+// la raíz del proyecto porque windres se ejecuta ahí.
+1 ICON "setup/assets/neko.ico"

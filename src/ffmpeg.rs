@@ -22,8 +22,8 @@ pub fn ffprobe() -> &'static Path {
 }
 
 /// Texto para los mensajes de error, indicando dónde se busca.
-pub fn hint() -> &'static str {
-    "pon ffmpeg.exe y ffprobe.exe junto a neko-screen-recorder.exe o instálalos en el PATH"
+pub fn hint() -> String {
+    crate::i18n::t("ffmpeg_hint")
 }
 
 fn resolve(stem: &str) -> PathBuf {

@@ -1,16 +1,17 @@
 // Columna principal: estado, controles y estadísticas de la grabación.
 
 import { Icon, NekoButton, StatBlock, Tokens } from "common.slint";
+import { Tr } from "text_gen.slint";
 
 export component MainControls inherits VerticalLayout {
     in property <string> state: "idle";        // idle | recording | paused | stopping
     in property <string> elapsed: "00:00:00";
     in property <string> fps-live: "0.0 fps";
     in property <string> size-live: "0.0 MB";
-    in property <string> status: "Listo para grabar";
+    in property <string> status: "";
     in property <string> stats: "";
-    in property <string> hotkey-hint: "F9 Grabar/Detener · F10 Pausa";
-    in property <string> source-label: "PANTALLA COMPLETA";
+    in property <string> hotkey-hint: "";
+    in property <string> source-label: "";
     in property <bool> blink: false;
 
     callback toggle-record();
@@ -51,12 +52,12 @@ export component MainControls inherits VerticalLayout {
                 }
                 Text {
                     text: root.state == "recording"
-                        ? "GRABANDO " + root.source-label
+                        ? Tr.preview_recording + " " + root.source-label
                         : root.state == "paused"
-                        ? "GRABACIÓN EN PAUSA"
+                        ? Tr.preview_paused
                         : root.state == "stopping"
-                        ? "CERRANDO ARCHIVO"
-                        : "VISTA PREVIA DESACTIVADA\n(captura con carga mínima)";
+                        ? Tr.preview_stopping
+                        : Tr.preview_idle;
                     color: root.state == "idle" || root.state == "stopping"
                         ? #4e5566
                         : (root.state == "paused" ? Tokens.warn : #ff6b6b);
@@ -74,13 +75,13 @@ export component MainControls inherits VerticalLayout {
     // Estadísticas en vivo.
     HorizontalLayout {
         spacing: 4px;
-        StatBlock { value: root.elapsed; caption: "TIEMPO"; horizontal-stretch: 1; }
-        StatBlock { value: root.fps-live; caption: "FPS REALES"; horizontal-stretch: 1; }
-        StatBlock { value: root.size-live; caption: "TAMAÑO"; horizontal-stretch: 1; }
+        StatBlock { value: root.elapsed; caption: Tr.stat_time; horizontal-stretch: 1; }
+        StatBlock { value: root.fps-live; caption: Tr.stat_fps; horizontal-stretch: 1; }
+        StatBlock { value: root.size-live; caption: Tr.stat_size; horizontal-stretch: 1; }
     }
 
     NekoButton {
-        label: root.state == "idle" ? "Grabar" : "Detener";
+        label: root.state == "idle" ? Tr.btn_record : Tr.btn_stop;
         icon: root.state == "idle" ? "record" : "stop";
         primary: true;
         accent: root.state == "idle" ? Tokens.accent : #e23b3b;
@@ -90,7 +91,7 @@ export component MainControls inherits VerticalLayout {
     }
 
     NekoButton {
-        label: root.state == "paused" ? "Reanudar" : "Pausar";
+        label: root.state == "paused" ? Tr.btn_resume : Tr.btn_pause;
         icon: root.state == "paused" ? "play" : "pause";
         icon-tint: root.state == "recording" || root.state == "paused"
             ? Tokens.accent : #565c69;
@@ -101,8 +102,7 @@ export component MainControls inherits VerticalLayout {
     // Estado / mensajes de error.
     Text {
         text: root.status;
-        color: root.status.starts-with("Error") || root.status.starts-with("FFmpeg")
-            ? #ff8080 : #8a91a2;
+        color: root.status.starts-with(Tr.err_prefix) ? #ff8080 : #8a91a2;
         font-size: 10px;
         wrap: word-wrap;
         horizontal-alignment: center;
@@ -132,7 +132,7 @@ export component MainControls inherits VerticalLayout {
         spacing: 8px;
         NekoButton {
             horizontal-stretch: 1;
-            label: "Ajustes";
+            label: Tr.btn_settings;
             icon: "settings";
             icon-outline: true;
             icon-tint: Tokens.accent;
@@ -141,7 +141,7 @@ export component MainControls inherits VerticalLayout {
         }
         NekoButton {
             horizontal-stretch: 1;
-            label: "Grabaciones";
+            label: Tr.btn_recordings;
             icon: "library";
             icon-outline: true;
             icon-tint: Tokens.accent;
