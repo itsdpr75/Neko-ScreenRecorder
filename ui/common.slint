@@ -116,6 +116,9 @@ export component NekoButton inherits Rectangle {
                 font-size: root.btn-font-size;
                 font-weight: 700;
                 vertical-alignment: center;
+                // Los idiomas con palabras largas (euskera, alemán...) no deben
+                // salirse del botón ni tapar al de al lado.
+                overflow: elide;
             }
         }
         Rectangle { vertical-stretch: 1; }

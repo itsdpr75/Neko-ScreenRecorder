@@ -116,7 +116,7 @@ export component RecordingCard inherits Rectangle {
                         overflow: elide;
                     }
                     NekoButton {
-                        width: 78px;
+                        width: 96px;
                         label: Tr.btn_cancel;
                         btn-height: 22px;
                         btn-font-size: 10px;
@@ -128,7 +128,7 @@ export component RecordingCard inherits Rectangle {
             if !root.entry.converting : HorizontalLayout {
                 spacing: 5px;
                 NekoButton {
-                    width: 86px;
+                    horizontal-stretch: 1;
                     label: Tr.btn_play;
                     icon: "play";
                     btn-height: 24px;
@@ -136,7 +136,7 @@ export component RecordingCard inherits Rectangle {
                     clicked => { root.play(root.entry.path); }
                 }
                 NekoButton {
-                    width: 74px;
+                    horizontal-stretch: 1;
                     label: Tr.btn_folder;
                     icon: "folder";
                     icon-outline: true;
@@ -146,7 +146,7 @@ export component RecordingCard inherits Rectangle {
                     clicked => { root.reveal(root.entry.path); }
                 }
                 NekoButton {
-                    width: 94px;
+                    horizontal-stretch: 1;
                     label: Tr.btn_convert;
                     icon: "convert";
                     icon-outline: true;

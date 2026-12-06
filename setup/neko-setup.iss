@@ -32,7 +32,10 @@ SetupIconFile=assets\neko.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName} {#AppVersion}
 LicenseFile=..\LICENSE
-Compression=lzma2/max
+; lzma2/ultra64 (diccionario de 64 MB) es el nivel máximo de Inno Setup. El
+; proceso aparte permite usar esa memoria al comprimir y acelera un poco en x64.
+Compression=lzma2/ultra64
+LZMAUseSeparateProcess=yes
 SolidCompression=yes
 WizardStyle=modern dark
 WizardImageFile=assets\wizard-dark.png
@@ -58,10 +61,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#DistDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#DistDir}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#DistDir}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#DistDir}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: InstallBundledFfmpeg
+Source: "{#DistDir}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: InstallBundledFfmpeg
 Source: "{#DistDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "{#DistDir}\FFmpeg-LICENCIA.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#DistDir}\FUENTE-LICENCIA.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
@@ -73,6 +77,46 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  FfmpegPage: TInputOptionWizardPage;
+
+// FFmpeg y ffprobe solo sirven si están los dos: la app usa esa pareja para
+// convertir y para leer los metadatos de la biblioteca.
+function FfmpegInPath(): Boolean;
+begin
+  Result := (FileSearch('ffmpeg.exe', GetEnv('PATH')) <> '') and
+            (FileSearch('ffprobe.exe', GetEnv('PATH')) <> '');
+end;
+
+// Decide si se copian ffmpeg.exe/ffprobe.exe incluidas. Devuelve True cuando
+// no se encontró FFmpeg en el PATH o cuando el usuario eligió la copia local.
+function InstallBundledFfmpeg(): Boolean;
+begin
+  Result := True;
+  if FfmpegPage <> nil then
+    Result := FfmpegPage.Values[1];
+end;
+
+procedure InitializeWizard();
+var
+  Page: TInputOptionWizardPage;
+begin
+  if not FfmpegInPath() then
+    exit;
+
+  Page := CreateInputOptionPage(wpWelcome,
+    'FFmpeg ya está instalado',
+    'Se encontraron ffmpeg.exe y ffprobe.exe en el PATH de Windows.',
+    'Neko ScreenRecorder puede usar esa copia del sistema o instalar la suya ' +
+    'propia junto al programa. La copia incluida garantiza una versión reciente ' +
+    'con soporte para NVENC, AV1 y lectura de metadatos.',
+    True, False);
+  Page.Add('Usar el FFmpeg que ya está en el PATH (no instalar otra copia)');
+  Page.Add('Instalar también la copia que incluye el instalador');
+  Page.Values[0] := True;
+  FfmpegPage := Page;
+end;
+
 // El .exe no se puede reemplazar ni borrar con la app abierta.
 procedure KillApp();
 var

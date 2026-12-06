@@ -14,6 +14,11 @@ import { RecordingsPanel } from "recordings-panel.slint";
 import { ConvertPanel } from "convert-panel.slint";
 import { RecordingEntry } from "cards.slint";
 import { Tr } from "text_gen.slint";
+// Fuente propia: garantiza los hanzi de todos los dialectos chinos (y el
+// latín/griego/cirílico de los demás idiomas) aunque Windows elija una fuente
+// japonesa de reserva. Ver ui/assets/OFL-NekoSansCJK.txt.
+import "assets/neko-sans-cjk-regular.ttf";
+import "assets/neko-sans-cjk-bold.ttf";
 // Reexportado para que Slint exponga el global a Rust (`crate::Tr`).
 export { Tr }
 
@@ -26,6 +31,7 @@ export component AppWindow inherits Window {
         : (root.library-open ? (root.convert-open ? 1392px : 1020px) : 440px);
     height: 620px;
     background: Tokens.bg;
+    default-font-family: "Neko Sans CJK";
     default-font-size: 12px;
 
     // Tema oscuro forzado para los widgets nativos (independiente de Windows) y
@@ -310,6 +316,7 @@ export component RegionOverlay inherits Window {
     width: root.vw;
     height: root.vh;
     background: #0b0d12;
+    default-font-family: "Neko Sans CJK";
     default-font-size: 12px;
 
     // Tamaño lógico de la pantalla (píxeles físicos / factor de escala).

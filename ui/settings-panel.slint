@@ -117,7 +117,8 @@ export component SettingsPanel inherits Rectangle {
                 overflow: elide;
             }
             NekoButton {
-                width: 130px;
+                // Ancho suficiente para «Birdefinitu eremua» / «Επανακαθορισμός περιοχής».
+                width: 176px;
                 label: root.s-has-region ? Tr.btn_repick_region : Tr.btn_pick_region;
                 icon: "region";
                 icon-outline: true;

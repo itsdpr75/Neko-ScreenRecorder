@@ -106,7 +106,9 @@ winget install --id JRSoftware.InnoSetup --source winget
   55x55 y `neko.ico` multi-tamaño; se regeneran con `setup\assets\make-assets.ps1`).
 - **Licencia AGPL-3.0** en su propia página del asistente (lee `LICENSE`).
 - Instalación **por usuario** en `%LOCALAPPDATA%\Programs\NekoScreenRecorder`, sin
-  administrador, con `ffmpeg.exe` y `ffprobe.exe` al lado del ejecutable.
+  administrador, con `ffmpeg.exe` y `ffprobe.exe` al lado del ejecutable. Si ya hay
+  FFmpeg en el `PATH`, el asistente pregunta si copiar la copia incluida o usar la del
+  sistema (en modo silencioso, si existe en el `PATH`, no la copia).
 - Acceso directo en el menú Inicio, acceso opcional en el escritorio, entrada en
   *Agregar o quitar programas*, desinstalador propio (cierra la app antes de borrar) y
   opción de lanzar la app al terminar.
@@ -125,6 +127,8 @@ paquete) es por usuario y **no pide administrador**:
 
 - Copia el ejecutable, `ffmpeg.exe` y `ffprobe.exe` a
   `%LOCALAPPDATA%\Programs\NekoScreenRecorder` (carpeta configurable con `-InstallDir`).
+  Si encuentra FFmpeg en el `PATH`, pregunta si instalar igualmente la copia incluida;
+  con `-NoFfmpeg` no pregunta y usa siempre el del sistema.
 - Crea el acceso directo **Neko Screen Recorder** en el menú Inicio.
 - Registra la entrada de *Agregar o quitar programas* en `HKCU` y deja allí el
   desinstalador, que borra accesos, registro y carpeta.

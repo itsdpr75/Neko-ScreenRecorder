@@ -46,6 +46,7 @@ $files = @(
     @{ From = Join-Path $release 'ffprobe.exe';          To = 'ffprobe.exe' },
     @{ From = Join-Path $root 'README.md';               To = 'README.md' },
     @{ From = Join-Path $root 'LICENSE';                 To = 'LICENSE.txt' },
+    @{ From = Join-Path $root 'ui\assets\OFL-NekoSansCJK.txt'; To = 'FUENTE-LICENCIA.txt' },
     @{ From = Join-Path $PSScriptRoot 'Instalar.ps1';    To = 'Instalar.ps1' },
     @{ From = Join-Path $PSScriptRoot 'Desinstalar.ps1'; To = 'Desinstalar.ps1' },
     @{ From = Join-Path $PSScriptRoot 'Instalar.cmd';    To = 'Instalar.cmd' },

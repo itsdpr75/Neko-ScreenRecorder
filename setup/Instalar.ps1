@@ -9,7 +9,8 @@ param(
     [string]$Source,
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\NekoScreenRecorder'),
     [switch]$NoShortcut,
-    [switch]$NoRegistry
+    [switch]$NoRegistry,
+    [switch]$NoFfmpeg
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,9 +34,34 @@ if (-not $Source) {
 }
 $Source = (Resolve-Path $Source).Path
 
-$missing = @($Tools | Where-Object { -not (Test-Path (Join-Path $Source $_)) })
-if ($missing.Count -gt 0) {
-    throw "Faltan $($missing -join ', ') en $Source. Sin FFmpeg junto al ejecutable la app solo funcionaría con el FFmpeg del PATH."
+# --- 1b) ¿Hay ya un FFmpeg en el PATH? -----------------------------------
+$pathTools = @{}
+foreach ($tool in $Tools) {
+    $cmd = Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($cmd) { $pathTools[$tool] = $cmd.Source }
+}
+$toolsInPath = $pathTools.Count -eq $Tools.Count
+
+$installTools = $true
+if ($NoFfmpeg) {
+    $installTools = $false
+}
+elseif ($toolsInPath) {
+    Write-Host 'Ya hay FFmpeg en el PATH:'
+    foreach ($tool in $Tools) { Write-Host "  $tool -> $($pathTools[$tool])" }
+    $answer = Read-Host '¿Instalar también la copia incluida en el paquete? [s/N]'
+    $installTools = $answer -match '^(s|y)'
+}
+
+if ($installTools) {
+    $missing = @($Tools | Where-Object { -not (Test-Path (Join-Path $Source $_)) })
+    if ($missing.Count -gt 0) {
+        throw "Faltan $($missing -join ', ') en $Source. El paquete debe incluir FFmpeg o usar -NoFfmpeg para aprovechar el del PATH."
+    }
+}
+elseif (-not $toolsInPath) {
+    Write-Warning 'No se copia FFmpeg y tampoco se encontró en el PATH: la grabación funcionará, pero convertir vídeo y leer metadatos fallará hasta que instales FFmpeg.'
 }
 
 # Acepta rutas con '/' y guarda siempre barras invertidas (registro y accesos).
@@ -52,11 +78,16 @@ Start-Sleep -Milliseconds 300
 
 New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 
-foreach ($file in @($ExeName) + $Tools) {
+$files = @($ExeName)
+if ($installTools) { $files += $Tools }
+foreach ($file in $files) {
     $from = Join-Path $Source $file
     $to = Join-Path $InstallDir $file
     Write-Host "  Copiando $file..."
     Copy-Item $from $to -Force
+}
+if (-not $installTools) {
+    Write-Host '  FFmpeg: se usará el que ya está en el PATH.'
 }
 
 # El desinstalador viaja con la instalación para poder quitarla desde el menú
